@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - sharp
+overrides:
+  "@prisma/config>effect": 3.22.1

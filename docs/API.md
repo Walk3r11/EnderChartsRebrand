@@ -1,0 +1,76 @@
+# Phase 4 HTTP API
+
+The Next.js application forwards same-origin requests under `/api/auth/` and `/api/v1/` to NestJS/Fastify. All browser commands that can change state require an exact `Origin` matching `AUTH_PUBLIC_ORIGIN`. GET responses from public routes contain only published catalogue or chart data. The application role uses a separate PostgreSQL login from the migration role.
+
+## Public reads
+
+| GET path | Result |
+| --- | --- |
+| `/api/v1/charts/:chart/latest` and `/api/v1/charts/:chart/:date` | Authoritative edition ID, chart key and date, publication time, status, coverage counts and ranked entries. Rank statistics and stream metrics use a public allowlist. |
+| `/api/v1/charts/:chart/archive` | Published dates and their authoritative revision, newest first. |
+| `/api/v1/tracks/:id` | Track ID, title, slug, approved artist credits and active links to approved platform hosts. |
+| `/api/v1/tracks/:id/streaming-history` | Calculated track history from authoritative chart editions. |
+| `/api/v1/tracks/:id/chart-performance` | The track's published Hot 100 appearances and rank statistics. |
+| `/api/v1/artists/:id` and `/api/v1/artists/:id/discography` | Public artist profile and paginated releases credited to the artist. |
+| `/api/v1/releases/:id` | Album, EP or single metadata, credited public artists and public track listing. |
+| `/api/v1/releases/:id/streaming-history` | Calculated history for the release's canonical family. |
+| `/api/v1/release-families/:id` | Family metadata and paginated public releases. |
+| `/api/v1/search?q=...` | Bounded artist, track and release results as separate groups. |
+
+Chart keys are `ender-hot-100` and `ender-200`. Dates use `YYYY-MM-DD`. Subject IDs are UUIDs. Chart editions accept `afterRank` (exclusive, 0–200) and `limit` (1–100, default 30). Archives and published histories accept `before` (exclusive date) and `limit`. Use `nextBefore` for the next request. Catalogue pages use `offset` (0–9999), `limit` (1–50, default 20), and return `items` and nullable `nextOffset` for each result group or page.
+
+All stream counts are JSON decimal strings or `null`. Zero is `"0"` and an unavailable value is `null`. Public editions show `finalized` or `corrected` through the current authoritative head. Drafts, provisional candidates, pending observations, source evidence, administrative remarks, user data and audit events are private. If an edition contains a withdrawn or unapproved ranked subject, the public API withdraws the entire edition to preserve its rank context and confidentiality. Old records remain in the immutable ledger.
+
+Chart and history responses return `ETag` and `Cache-Control: public, max-age=0, must-revalidate`. Clients can send `If-None-Match` and receive 304 for the same published representation. Reads resolve the current authoritative head before generating the validator, so publication, correction or public catalogue changes are reflected on the next conditional request. Other responses default to `private, no-store`. Redis serves the BullMQ worker. Published HTTP responses use PostgreSQL and ETags, with no Redis response-cache dependency or invalidation lag. Date scans, eligibility joins, conditional request costs and long correction replays still need production-shaped measurement.
+
+## Authentication and account access
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/auth/sign-in/email` | Authenticate a verified account using email and password. Returns a minimal user object and the session cookie. |
+| `GET /api/auth/get-session` | Return the current user or `null`. |
+| `POST /api/auth/sign-out` | End the current session and clear its cookie. |
+| `POST /api/auth/send-verification-email` | Request email verification using an address. |
+| `GET /api/auth/verify-email` | Exchange the verification link via the configured origin. |
+| `POST /api/auth/request-password-reset` and `POST /api/auth/reset-password` | Return a generic acknowledgement, then exchange the token with `newPassword`. |
+| `POST /api/auth/revoke-sessions` and `POST /api/auth/revoke-other-sessions` | Revoke the signed-in account's sessions. |
+| `GET /api/v1/me` | Return the signed-in account's own ID, name, email and effective capabilities. |
+| `POST /api/v1/me/sessions/revoke` | Revoke all sessions for the current account. |
+| `POST /api/v1/me/data-requests` | Record a reviewable request with `{ "type": "export" }` or `{ "type": "deletion" }`. |
+
+The session cookie is host-only, HttpOnly, SameSite=Lax, and Secure in staging and production. Sessions expire after 24 hours. A 15-minute session age applies to publishing, chart and historical observation corrections, source permissions and privileged account changes. The API reads authorization state on every request and rechecks protected writes inside the same transaction as the change. Public registration is closed.
+
+## Management endpoints and permission matrix
+
+Permissions are cumulative for staff roles. An Artist assignment is independent and requires ownership of the requested artist resource. A guest can read only the public endpoints.
+
+| Capability | Effective permission | Who may use it |
+| --- | --- | --- |
+| Self-service account and privacy request | `account.self` | Verified, active session |
+| Update artist display name or biography | `artists.edit.owned` | Artist with an active ownership assignment |
+| Inspect catalogue, observations, collection and anomalies | `catalog.read`, `observations.read`, `collection.read`, `anomalies.read` | Moderator, Administrator, Super administrator |
+| Manage catalogue and mappings | `catalog.write` | Administrator, Super administrator |
+| Append and select approved evidence | `observations.write` | Administrator, Super administrator |
+| Replace an existing selection | `observations.correct` | Administrator, Super administrator with a recent session |
+| Register periods, generate and review chart candidates | `charts.generate`, `charts.preview` | Administrator, Super administrator |
+| Publish or correct the authoritative edition | `charts.publish`, `charts.correct` | Administrator or Super administrator with the corresponding explicit grant and a recent session |
+| Inspect or disable accounts, assign roles and ownership, approve scoped sources | `users.read`, `users.manage`, `roles.manage`, `sources.manage` | Super administrator. A recent session applies to writes. |
+
+| Route under `/api/v1` | Methods and contract |
+| --- | --- |
+| `/artist/artists/:id` | PATCH display name or biography for an owned artist. |
+| `/admin/catalog` | GET bounded groups of catalogue records, including visibility state. |
+| `/admin/catalog/{artists,tracks,releases,release-families}` | POST create. PATCH `/:id` edits allowlisted fields or changes visibility. |
+| `/admin/catalog/{track-recordings,release-attributions}` | POST create an effective-dated association. PATCH `/:id` sets its ending date. |
+| `/admin/observations` | GET bounded evidence rows or POST a manual observation with recording, boundary, source permission, observed timestamp, provenance and a decimal-string count. |
+| `/admin/observations/:slotId/{decisions,selection}` | GET selection history or POST a compare-and-set decision with the expected prior decision and reason. |
+| `/admin/observations/{authorizations,collection}` | POST a scoped manually approved source version or GET bounded collection status. |
+| `/admin/charts/:chart/{periods,generate,preview/:id,anomalies}` | POST a tracking period or generate a draft. GET an internal preview or anomaly page. |
+| `/admin/charts/:chart/publish` | POST date, candidate edition ID, request key, reason and optional expected current edition. |
+| `/admin/charts/:chart/correct` | POST start date, expected current edition, request key and reason to replay the affected suffix. |
+| `/admin/users` and `/admin/users/:id` | GET bounded protected metadata and PATCH the disabled state. Disablement revokes all sessions. |
+| `/admin/users/:id/roles` and `/admin/users/:id/artist-ownership/:artistId` | PUT finite roles and explicit grants or set ownership. Changes are audited. Role changes revoke the target's sessions. |
+
+Publication uses the Phase 3 cutoff, coverage, evidence and stale-head checks. The body accepts no provisional override or supplied actor. Callers retry an identical request with the same request key and expected head. Sensitive changes are append-only in the audit or chart ledgers. PostgreSQL serializes permission, source, catalogue and chart writes with the same advisory lock so a revoked privilege cannot authorize a later commit.
+
+The REST API returns `{ "statusCode": 400, "message": "Invalid request" }` for validation failures. Other statuses include 401 for missing authentication, 403 for insufficient permission or origin, 404 for unknown or private resources, 409 for conflicts or stale input, 413 for payloads beyond 64 KiB, 422 for unpublishable editions and 429 for rate limits. Auth uses a small `{ "error": { "code": "...", "message": "..." } }` envelope and never includes credential material. The generated operation inventory is available at `/api/v1/openapi.json` in local and test environments. That route is disabled in staging and production. [Security and remaining launch gates](SECURITY.md).

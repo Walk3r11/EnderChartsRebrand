@@ -1,0 +1,25 @@
+{
+  "name": "@endercharts/chart-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --dir test",
+    "test:integration": "node --test integration/phase3.test.mjs"
+  },
+  "dependencies": {
+    "@endercharts/chart-engine": "workspace:*",
+    "@endercharts/database": "workspace:*"
+  }
+}

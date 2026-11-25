@@ -1,0 +1,46 @@
+{
+  "name": "endercharts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": ">=10 <11"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "node --env-file-if-exists=.env scripts/run-local.mjs turbo run dev",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write apps packages scripts .github package.json pnpm-workspace.yaml tsconfig.base.json turbo.json eslint.config.mjs compose.yaml",
+    "format:check": "prettier --check apps packages scripts .github package.json pnpm-workspace.yaml tsconfig.base.json turbo.json eslint.config.mjs compose.yaml",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @endercharts/database generate",
+    "db:deploy": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/database db:deploy",
+    "db:validate": "pnpm --filter @endercharts/database db:validate",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
+    "setup:local": "node scripts/setup-local.mjs",
+    "db:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/database test:integration",
+    "chart:demo": "node --env-file-if-exists=.env packages/chart-service/fixtures/demo.mjs",
+    "chart:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/chart-service test:integration",
+    "chart:fixture": "node --env-file-if-exists=.env scripts/run-chart-fixture.mjs",
+    "auth:bootstrap": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api auth:bootstrap",
+    "api:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api test:integration",
+    "api:demo": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs demo",
+    "api:check": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs check"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.15.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "turbo": "2.11.13",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "4.1.12",
+    "@next/eslint-plugin-next": "16.4.6",
+    "eslint-plugin-react-hooks": "7.1.1"
+  }
+}

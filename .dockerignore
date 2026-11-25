@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/.turbo
+**/.next
+**/dist
+**/src/generated
+**/.env
+**/.env.*
+**/.DS_Store
+**/coverage
+**/playwright-report
+**/test-results

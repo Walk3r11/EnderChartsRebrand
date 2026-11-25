@@ -1,0 +1,40 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "generate": {
+      "inputs": ["$TURBO_DEFAULT$", "!src/generated/**"],
+      "outputs": ["src/generated/**"]
+    },
+    "build": {
+      "dependsOn": ["^build", "generate"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build", "generate"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^build", "generate"],
+      "outputs": []
+    },
+    "dev": {
+      "dependsOn": ["^build", "generate"],
+      "passThroughEnv": [
+        "NODE_ENV",
+        "APP_ENV",
+        "PORT",
+        "HOST",
+        "DATABASE_*",
+        "QUEUE_*",
+        "WORKER_*",
+        "LOG_LEVEL",
+        "BETTER_AUTH_SECRET",
+        "AUTH_*",
+        "API_INTERNAL_ORIGIN",
+        "ENDERCHARTS_FIXTURES"
+      ],
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

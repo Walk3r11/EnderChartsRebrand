@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@source "../../../packages/ui/src";
+
+@theme {
+  --color-paper: #f5f2ea;
+  --color-ink: #242222;
+  --color-muted: #544e49;
+  --color-rule: #c7beb1;
+}
+
+body {
+  @apply min-h-screen bg-paper font-sans text-ink;
+}

@@ -1,0 +1,140 @@
+# EnderCharts implementation roadmap
+
+The owner approved Phases 1–3 and authorized Phase 4. The canonical repository is the Desktop EnderCharts checkout. Phase 5 requires separate owner approval. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+
+## Phase progress and exit gates
+
+| Phase | Status | Work and dependencies | Exit criteria |
+| --- | --- | --- | --- |
+| 1. Design and feasibility | Approved, with methodology revisions recorded | Document stack, boundaries, schemas, methodology, security, provider terms, operations, tests and native agent roles | Owner authorizes initial implementation and records methodology and data-rights gates |
+| 2. Monorepo and database | Owner approved. Hosted CI pending. | Establish pnpm/Turbo, strict TypeScript, web/API/worker skeletons, Compose, isolated PostgreSQL/Redis, migration role, environment example and CI. Smoke-test major version matrix. | Frozen install, lint/types/build, bootstrap from empty DB and smoke tests pass locally and in CI |
+| 3. Engine and history | Owner approved. Hosted CI pending. | Build pure chart engine, PostgreSQL observation/acceptance models, metric and edition revisions, deterministic ties and replay | Unit tests for baseline, gaps, corrections, release attribution and history pass. PostgreSQL tests prove concurrent idempotency and atomic updates. |
+| 4. API and identity | Implemented locally. See the verification record. | Implement validated public/admin REST, schema/OpenAPI, Better Auth through Fastify, permission checks, secure sessions and operator invitation | Full auth/role matrix and end-to-end session tests pass through the web/API proxy. Select managed fallback if Better Auth gate fails. |
+| 5. Admin and manual intake | Pending 3–4 | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
+| 6. Public website and history | Pending 3–5 contracts and brand direction | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
+| 7. Streaming automation and jobs | Pending 3–5 and per-source rights | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
+| 8. Object storage and artwork | Pending 4; can overlap 6–7 with agreed asset interface | Build R2 adapter, quarantine intake, claims, optimized variants, CDN promotion, revoke and private downloads | Authenticated upload verifies bytes, type, size, quota, immutable promotion, ownership and expiry. Test real R2 semantics on approved staging before launch. |
+| 9. Security, load and readiness | Pending feature completion | Independent review of authorization, data integrity, provider metadata and operations. Run browser/accessibility, query analysis, representative load, failure recovery and restore drills. | Critical gates pass, remaining risks signed off and measured operating targets documented with evidence. |
+| 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
+
+First real chart publication requires a rights-cleared, representative coverage pilot for every chosen acquisition path, including manual-only, plus the release readiness and deployment approvals. Phase 6 verifies the public feature surfaces with staging data.
+
+Beyond Phase 3, independent frontend and provider work can proceed against stable shared contracts. The controller coordinates migrations, lockfile edits and the order of integrating generated API schemas. See [test gates](docs/TESTING.md) and [contributor instructions](AGENTS.md).
+
+## Decisions and dependencies
+
+| Decision | Recommended baseline | Deadline / owner |
+| --- | --- | --- |
+| Authorize Phase 4 | Approve the authenticated API and permission integration once the Phase 3 results have been reviewed. | Before Phase 4 entry / project owner |
+| Confirm operating parameters | The owner approved UTC midnight and the initial 30-minute window, strict launch finalization, attribution and the tie order. Determine launch roster, provisional thresholds and missing-subject impact bands from the pilot. Public provisional publication requires separate owner approval. See [methodology](docs/METHODOLOGY.md). | Before the data pilot and any provisional publication / project owner |
+| Clear count evidence | Identify an operator and obtain written scope for track access, covered retention, derived rankings and display. Verify time windows and cohort coverage. If limited to one platform or manual-only, get owner approval for that public scope. | Before real data admission and before public release / project owner and designated data operator |
+| Confirm pilot size and schedule | A small consented catalog with both single- and dual-platform tracks for at least 14 consecutive days is proposed. Record late/stale evidence and staff time. Define policy from observed coverage. | Before Phase 7 pilot / operator and project owner |
+| Authentication operations | Operator provisioning, verified identity and explicit publisher grants are implemented. Review staff MFA, recovery staffing, mail and ingress before rollout. Review public signup separately. | Before live operator access / owner and API lead |
+| Artwork and identity | Supply or approve visual marks, design direction, editorial attributes, rights evidence and asset limits. | Before final Phase 6/8 acceptance / project owner |
+| Deployment targets and budgets | Choose regions, jurisdiction/data residency requirements, retention and recovery objectives, uptime and performance targets, service/billing limits, staging access and release owner. | Before provisioning and Phase 9 acceptance / project owner |
+
+## Open risks
+
+| Risk | Mitigation and gate |
+| --- | --- |
+| Spotify standard API cannot provide exact cumulative streams and ordinary artist access has transfer/republication limitations | Require separately cleared evidence or explicitly approve a narrower chart; no unofficial collection path |
+| SoundCloud counter exists, but official terms restrict persistent user data storage | Require documented rights and validate production credentials and aggregate/retention semantics before automation |
+| Late updates, rounded displays and incompatible reporting slots can distort daily charts | Accept exact evidence only, pilot cadence and emphasize reporting boundaries; require an explicit gap workflow and reviewed coverage |
+| Ambiguous identities and retrospective edits change prior and subsequent chart statistics | Effective-dated mapping, cross-date impact previews, immutable revisions and transactional corrections |
+| Operator account compromise, upload abuse and credential handling | Invite-only administration, verified accounts, required MFA/step-up, guarded permissions, quarantine, audit and independent review |
+| Vendor startup quotas and cost are unmeasured | Confirm terms and quotas before purchases, instrument source and worker load and benchmark before setting capacity |
+| Terms changes, personal-data requests and restoration can resurrect withdrawn artifacts | Version rights and retention rules, apply revocation/restore ledger, purge derived caches and rehearse accordingly |
+
+## Phase 1 contributors
+
+- `infrastructure` researched and drafted [database](docs/DATABASE.md) and [deployment](docs/DEPLOYMENT.md).
+- `streaming` researched [Spotify, SoundCloud and manual intake](docs/STREAMING_PROVIDERS.md) and reviewed cross-document source-rights and cutoff contracts.
+- `assurance` researched authentication and drafted [security](docs/SECURITY.md) and [testing](docs/TESTING.md), with an independent review of core contracts.
+- The controller owned the shared interfaces, editorial/frontend and API architecture, specifications, proposed methodology, project agent settings, decisions and integration review. Dedicated backend and frontend roles are configured for later phases.
+
+No provider connection, runtime benchmark, application build or deployment is recorded for Phase 1.
+
+## Phase 2 implementation and verification
+
+The canonical repository is the Desktop EnderCharts directory, initialized on branch `main`. The foundation contains three applications, shared packages, strict TypeScript, a frozen pnpm lockfile, health endpoints, a Prisma 7 catalog migration, authenticated local Redis/BullMQ, Compose profiles, a credential generator and a pinned-action CI workflow. [Local setup](README.md) · [Database migration](packages/database/prisma/migrations/20261125000100_catalog_foundation/migration.sql).
+
+| Gate | Result on the local verification host |
+| --- | --- |
+| Stable and compatible dependencies | Node 24.22.3, pnpm 10.34.9, Turbo 2.11.13, TypeScript 5.9.3, Next 16.4.6, React 19.2.9, Nest 12.6.2/Fastify 5.12.8, Prisma 7.10.1 and BullMQ 5.81.6 are pinned by manifest and lockfile. Verified engine and peer compatibility by frozen install, test and build. ESLint 10 uses the standalone Next rule plugin and compatible React Hooks rules. |
+| Source and build | Frozen install, Prettier, ESLint, TypeScript, Prisma validation and all production builds passed. The API and worker packages ran from isolated production-only package directories. |
+| Automated tests | 15 Vitest cases and four desktop/mobile Playwright cases passed. Four integration tests passed on isolated PostgreSQL 17.12, including catalog constraints, role restrictions and readiness against an unmigrated DB. The initial migration applied to an empty database and a repeat found no pending migrations. |
+| Runtime smoke | All five web/API/worker HTTP health checks passed against isolated PostgreSQL 17.12 and authenticated Redis 8.12.0. A real BullMQ job completed. The packaged API returned a generic 503 against an unmigrated DB. |
+| Compose | The full profile built and passed in an isolated Linux VM on the final audited lockfile. Verified a clean migration and idempotent replay, the patched dependency in the migration image, all five health endpoints, and a real BullMQ job. The CI database integration command passed against the Compose database. The documented `pnpm dev` path also passed HTTP and queue smoke with only the dependency containers running. |
+| Production dependency audit | `pnpm audit --prod --audit-level high` passed after a scoped `@prisma/config` override to Effect 3.22.1 for [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw). The CI workflow runs the same check. |
+| Hosted CI | The GitHub Actions workflow is configured. Hosted execution requires a repository remote and a run; this local repository has no configured remote. |
+| Independent assurance | The assurance subagent reviewed database, configuration, health checks and package boundaries. Its findings were addressed with tests for JSON count type, production TLS defaults, schema-aware readiness and a restricted runtime role. |
+
+Database records and role constraints implemented in Phase 2 are limited to the catalog, platform recording identity/assignments, chart definitions, tracking calendar and methodology versioning. Snapshot, revision and publication tables and executable ranking behavior belong to Phase 3. The health worker uses Redis only. Provider adapters, account authentication and storage integrations belong to their authorized phases.
+
+### Phase 2 contributors
+
+- `infrastructure` implemented the Prisma schema, migration, client and database tests, and provisioned the isolated PostgreSQL verifier.
+- `backend` implemented the NestJS/Fastify application and HTTP injection tests.
+- `frontend` implemented the Next.js application, shared UI and browser tests.
+- `streaming` implemented the Redis/BullMQ worker and worker tests.
+- `assurance` independently reviewed foundation boundaries and integration, configuration and database readiness risks.
+- The controller implemented the workspace, configuration, operations and CI, revised the methodology, integrated the contributions and ran the exit checks.
+
+No external streaming credentials, live provider integrations or real listening data were used during Phase 2.
+
+## Phase 3 implementation and verification
+
+The chart engine now computes independent platform deltas, daily canonical and release totals, approved tie-breaking, candidate coverage, ranking and career statistics. PostgreSQL stores source permissions, immutable observations and selection decisions, effective release attribution, tracking periods, candidate metrics, immutable chart revisions, current authoritative pointers, audit and outbox records. The internal chart service implements deterministic generation, explicit approval, stale-head checks and atomic suffix correction. See [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md) and the [fictional demonstration](README.md#fictional-phase-3-demonstration).
+
+| Gate | Evidence |
+| --- | --- |
+| Engine and application tests | 22 engine tests and 12 calendar/service tests cover first observations, single- and dual-platform streams, gaps, regressions, exact arithmetic, both chart caps, attribution, ranking history, DST and coverage. The PostgreSQL integration suite passed 10 cases plus its parent test, including races, stale selection and generation, rollback, atomic revision visibility, outbox, source authorization, historical attribution, cutoff and provisional guards. |
+| Migration and integrity | PostgreSQL 17.12 accepted a clean migration and an upgrade from Phase 2. A repeat found no pending migrations and Prisma model diff was clean. Independent SQL and repository checks covered immutable evidence, exact counts, half-open windows and compare-and-set selection, including concurrent replay in a non-UTC PostgreSQL session. |
+| Fictional demonstration | Both chart definitions produced five finalized dates after baseline. A missing date held finalization until reviewed evidence was added. The fictional Spotify correction switched five edition pointers per chart and preserved the original editions. January 2's Hot 100 leader changed from Amber Atlas to Birch Signal, and January 3's leader changed from Comet Circuit to Amber Atlas. |
+| Phase 2 regression | Four original database integration tests passed on the upgraded schema, along with all 15 original Vitest cases and four Playwright cases. Linux Compose rebuilt all applications, applied both migrations and passed five end-to-end health checks and real BullMQ delivery. |
+| Workspace checks | Frozen pnpm install, formatting, ESLint, strict TypeScript, Prisma validation, 49 Vitest cases, all production builds and the high-severity production dependency audit passed. |
+| Hosted CI | CI now provisions a separate fixture database for the Phase 3 PostgreSQL suite. The same step passed locally against the Linux Compose PostgreSQL instance. The local repository has no remote, so a hosted run remains pending. |
+
+### Phase 3 contributors
+
+- `infrastructure` drafted the database foundation. `phase3_database` completed and independently tested the migration, source authorization, immutable observations and compare-and-set selection.
+- `streaming` implemented the chart engine. `phase3_engine_review` independently reviewed the engine, fixed release coverage typing and added 22 calculation goldens.
+- `backend` implemented the chart service and transaction ports, including candidate hashing, approval and correction, and seven focused unit tests.
+- `phase3_qa` independently reviewed the calculation, data and publication boundaries, identified the future-cutoff and non-UTC timestamp issues, and authored the real PostgreSQL verification suite. The controller completed and reran it after integration.
+- The controller established contracts, integrated the database adapter and calendar, implemented the demo and test runner, added source-scope and historical-attribution checks, and verified the workspace.
+
+### Limitations and Phase 4 recommendations
+
+- Phase 3 coordinates daily publication and corrections per chart. Shared evidence can require separately approved replays for the Hot 100 and Ender 200. A correction begins at an existing authoritative edition, and inserting a skipped date before later published dates requires a future explicit backfill workflow.
+- Timeline reads are batched while generation is serialized under a database advisory lock. Full suffix correction favors integrity for the launch catalog. Measure history growth and bound long replays or checkpoint them before expanding collection.
+- Phase 4 should bind internal actor and approval data to verified identity, apply explicit capabilities on the API, and add catalog-write fencing and least-privilege write credentials before exposing commands. Keep public provisional publication separately gated. Scoped source permissions, withdrawals, delivery caching and outbox dispatch require their corresponding later workflows before public rollout.
+- Provider activation, publication rights and operational thresholds remain separately governed. All evidence here uses local synthetic data.
+
+
+## Phase 4 implementation and verification
+
+The Next.js same-origin proxy forwards the public and protected APIs to NestJS/Fastify. Better Auth 1.7.28 uses the Prisma PostgreSQL adapter. Explicit role and ownership checks use the current PostgreSQL session and are repeated inside fenced writes. The existing chart service implements generation, publication, and atomic correction. Public read models use exact decimal strings, approved catalogue status and live ETags. [API and permission matrix](docs/API.md) · [Database](docs/DATABASE.md) · [Security review](docs/SECURITY.md).
+
+| Gate | Local result |
+| --- | --- |
+| Identity and chart HTTP integration | Seven Nest/Fastify cases passed against PostgreSQL with the restricted runtime login. The chart scenario passed as a separate end-to-end test, using authorized-mode source records and both rankings. It verified incomplete/provisional denial, audit and cache invalidation after correction. |
+| Independent assurance | Three Better Auth cases passed, including the PostgreSQL-backed production-cookie and recovery scenario. The review identified recovery timing, rate-limit retry headers, proxy trace redaction, the last login-capable super administrator and future-dated public data. Fixes were verified locally. |
+| Existing regressions | Four Phase 2 PostgreSQL cases, ten Phase 3 PostgreSQL cases plus their parent, and four desktop/mobile Playwright cases passed. |
+| Migration | PostgreSQL 17.12 accepted a clean migration, and an upgrade from the previously deployed Phase 3 schema preserved a fictional row as private. Prisma status and model diff were clean. Published data migration starts with catalogue curation. |
+| Source checks | Prettier, ESLint, TypeScript and 56 Vitest cases passed, including the database-backed auth case. The production advisory scan found no known vulnerabilities. |
+| Hosted CI | The workflow includes the Phase 4 isolated database checks. A hosted run is pending because this checkout has no configured remote. |
+
+### Contributors
+
+- `phase4_identity` developed the Better Auth adapter, permission mapping and credential provisioning. `phase4_database` created the Prisma models, migration and runtime grants.
+- `phase4_charts` drafted the chart controllers and read models. `phase4_chart_finish` completed chart-service authorization callbacks, public visibility and conditional caching, then verified the fictional chart scenario and DTO cases.
+- `phase4_proxy` implemented the Next proxy and independently exercised header forwarding, cookies, request limits, redirect restrictions and log redaction.
+- `phase4_assurance` independently reviewed authentication, authorization and public data exposure, patched recovery handling and retry headers, and ran the PostgreSQL-backed auth assurance suite.
+- The controller integrated account and catalogue routing, session and role administration, bootstrap and privacy request intake, OpenAPI, runtime configuration, reproducible verification, Compose and the phase gates.
+
+### Limits and Phase 5 handoff
+
+- Keep staff MFA or passkey step-up, enabled mail and browser recovery, verified ingress client identity, and per-account rate limiting as live access gates. Loopback Compose exercises the service topology. Real HTTPS ingress and multiple-replica behavior still require staging verification.
+- Privacy requests enter an auditable intake path. Actual data export, deletion, retention, operator review and restoration safeguards need implementation before public registration. Public chart data requires separately authorized sources, including any future provider connection.
+- Measure history, archive, search and concurrent correction under representative load. A public edge cache, streaming/provider activation and operational SLOs retain their separate gates.
+- For Phase 5, connect the management UI to these permissions and conflict contracts. Preserve explicit approval and status handling for import review, candidate preview, publication and correction. Entry into Phase 5 is pending owner approval. [Local demonstration](README.md#fictional-phase-4-api-demonstration).

@@ -1,0 +1,614 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StreamingPlatform {
+  SPOTIFY    @map("spotify")
+  SOUNDCLOUD @map("soundcloud")
+
+  @@map("streaming_platform")
+}
+
+enum ReleaseKind {
+  ALBUM  @map("album")
+  EP     @map("ep")
+  SINGLE @map("single")
+
+  @@map("release_kind")
+}
+
+enum ReleaseEdition {
+  STANDARD @map("standard")
+  DELUXE   @map("deluxe")
+  REISSUE  @map("reissue")
+  OTHER    @map("other")
+
+  @@map("release_edition")
+}
+
+enum ChartSubject {
+  TRACK          @map("track")
+  RELEASE_FAMILY @map("release_family")
+
+  @@map("chart_subject")
+}
+
+enum ChartCadence {
+  DAILY @map("daily")
+
+  @@map("chart_cadence")
+}
+
+model Artist {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug           String                @unique
+  displayName    String                @map("display_name")
+  biography      String?
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt     DateTime?             @map("archived_at") @db.Timestamptz(3)
+  socialProfiles ArtistSocialProfile[]
+  trackCredits   TrackArtistCredit[]
+  releaseCredits ReleaseArtistCredit[]
+
+  publishedAt DateTime?         @map("published_at") @db.Timestamptz(3)
+  ownerships  ArtistOwnership[]
+
+  @@index([publishedAt, id])
+  @@map("artists")
+}
+
+model ArtistSocialProfile {
+  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  artistId String  @map("artist_id") @db.Uuid
+  platform String
+  handle   String
+  url      String?
+  artist   Artist  @relation(fields: [artistId], references: [id], onDelete: Restrict)
+
+  @@unique([platform, handle])
+  @@index([artistId])
+  @@map("artist_social_profiles")
+}
+
+model Track {
+  id                   String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                 String                     @unique
+  title                String
+  isrc                 String?
+  relatedTrackId       String?                    @map("related_track_id") @db.Uuid
+  createdAt            DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt           DateTime?                  @map("archived_at") @db.Timestamptz(3)
+  relatedTrack         Track?                     @relation("RelatedTracks", fields: [relatedTrackId], references: [id], onDelete: Restrict)
+  derivedTracks        Track[]                    @relation("RelatedTracks")
+  artistCredits        TrackArtistCredit[]
+  releaseListings      ReleaseTrack[]
+  recordingAssignments TrackRecordingAssignment[]
+
+  releaseAttributions ReleaseTrackAttribution[]
+  chartEntries        ChartEntry[]
+  publishedAt         DateTime?                 @map("published_at") @db.Timestamptz(3)
+
+  @@index([isrc])
+  @@index([relatedTrackId])
+  @@index([publishedAt, id])
+  @@map("tracks")
+}
+
+model TrackArtistCredit {
+  trackId  String @map("track_id") @db.Uuid
+  position Int
+  artistId String @map("artist_id") @db.Uuid
+  role     String
+  track    Track  @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  artist   Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+
+  @@id([trackId, position])
+  @@index([artistId])
+  @@map("track_artist_credits")
+}
+
+model ReleaseFamily {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug       String    @unique
+  title      String
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  releases   Release[]
+
+  trackAttributions ReleaseTrackAttribution[]
+  chartEntries      ChartEntry[]
+
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+
+  @@index([publishedAt, id])
+  @@map("release_families")
+}
+
+model Release {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId      String                @map("family_id") @db.Uuid
+  slug          String                @unique
+  title         String
+  kind          ReleaseKind
+  edition       ReleaseEdition        @default(STANDARD)
+  releaseDate   DateTime?             @map("release_date") @db.Date
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt    DateTime?             @map("archived_at") @db.Timestamptz(3)
+  family        ReleaseFamily         @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  trackListing  ReleaseTrack[]
+  artistCredits ReleaseArtistCredit[]
+  publishedAt   DateTime?             @map("published_at") @db.Timestamptz(3)
+
+  @@index([familyId, releaseDate])
+  @@index([publishedAt, id])
+  @@map("releases")
+}
+
+model ReleaseArtistCredit {
+  releaseId String  @map("release_id") @db.Uuid
+  position  Int
+  artistId  String  @map("artist_id") @db.Uuid
+  role      String
+  release   Release @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  artist    Artist  @relation(fields: [artistId], references: [id], onDelete: Restrict)
+
+  @@id([releaseId, position])
+  @@index([artistId])
+  @@map("release_artist_credits")
+}
+
+model ReleaseTrack {
+  releaseId   String  @map("release_id") @db.Uuid
+  discNumber  Int     @map("disc_number")
+  trackNumber Int     @map("track_number")
+  trackId     String  @map("track_id") @db.Uuid
+  release     Release @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  track       Track   @relation(fields: [trackId], references: [id], onDelete: Restrict)
+
+  @@id([releaseId, discNumber, trackNumber])
+  @@index([trackId])
+  @@map("release_tracks")
+}
+
+model PlatformRecording {
+  id          String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform    StreamingPlatform
+  externalId  String                     @map("external_id")
+  url         String?
+  createdAt   DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt  DateTime?                  @map("archived_at") @db.Timestamptz(3)
+  assignments TrackRecordingAssignment[]
+
+  authorizations SourceAuthorizationVersion[]
+  snapshotSlots  SnapshotSlot[]
+
+  @@unique([platform, externalId])
+  @@unique([id, platform])
+  @@map("platform_recordings")
+}
+
+model TrackRecordingAssignment {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trackId        String            @map("track_id") @db.Uuid
+  recordingId    String            @map("recording_id") @db.Uuid
+  platform       StreamingPlatform
+  effectiveFrom  DateTime          @map("effective_from") @db.Date
+  effectiveUntil DateTime?         @map("effective_until") @db.Date
+  isPrimary      Boolean           @default(false) @map("is_primary")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  track          Track             @relation(fields: [trackId], references: [id], onDelete: Restrict)
+  recording      PlatformRecording @relation(fields: [recordingId, platform], references: [id, platform], onDelete: Restrict)
+
+  @@index([recordingId, platform])
+  @@index([trackId, platform, effectiveFrom])
+  @@map("track_recording_assignments")
+}
+
+model ChartCalendar {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                 String               @unique
+  chartDefinitions    ChartDefinition[]
+  methodologyVersions MethodologyVersion[]
+
+  boundaries TrackingBoundary[]
+  periods    TrackingPeriod[]
+
+  @@map("chart_calendars")
+}
+
+model ChartDefinition {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key        String         @unique
+  name       String
+  subject    ChartSubject
+  cadence    ChartCadence   @default(DAILY)
+  rankLimit  Int            @map("rank_limit")
+  calendarId String         @map("calendar_id") @db.Uuid
+  calendar   ChartCalendar  @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  editions   ChartEdition[]
+
+  @@index([calendarId])
+  @@map("chart_definitions")
+}
+
+model MethodologyVersion {
+  id                          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calendarId                  String        @map("calendar_id") @db.Uuid
+  version                     Int
+  timeZone                    String        @map("time_zone")
+  cutoffLocalTime             DateTime      @map("cutoff_local_time") @db.Time(0)
+  observationToleranceMinutes Int           @map("observation_tolerance_minutes")
+  createdAt                   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  approvedAt                  DateTime?     @map("approved_at") @db.Timestamptz(3)
+  calendar                    ChartCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+
+  provisionalPolicy Json?            @map("provisional_policy")
+  periods           TrackingPeriod[]
+
+  @@unique([calendarId, id])
+  @@unique([calendarId, version])
+  @@map("methodology_versions")
+}
+
+model TrackingBoundary {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calendarId     String           @map("calendar_id") @db.Uuid
+  boundaryDate   DateTime         @map("boundary_date") @db.Date
+  cutoffAt       DateTime         @map("cutoff_at") @db.Timestamptz(3)
+  windowEndAt    DateTime         @map("window_end_at") @db.Timestamptz(3)
+  calendar       ChartCalendar    @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  openingPeriods TrackingPeriod[] @relation("OpeningBoundary")
+  closingPeriods TrackingPeriod[] @relation("ClosingBoundary")
+  snapshotSlots  SnapshotSlot[]
+
+  @@unique([calendarId, id])
+  @@unique([calendarId, boundaryDate])
+  @@map("tracking_boundaries")
+}
+
+model TrackingPeriod {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calendarId           String             @map("calendar_id") @db.Uuid
+  methodologyVersionId String             @map("methodology_version_id") @db.Uuid
+  chartDate            DateTime           @map("chart_date") @db.Date
+  openingBoundaryId    String             @map("opening_boundary_id") @db.Uuid
+  closingBoundaryId    String             @map("closing_boundary_id") @db.Uuid
+  calendar             ChartCalendar      @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  methodologyVersion   MethodologyVersion @relation(fields: [calendarId, methodologyVersionId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
+  openingBoundary      TrackingBoundary   @relation("OpeningBoundary", fields: [calendarId, openingBoundaryId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
+  closingBoundary      TrackingBoundary   @relation("ClosingBoundary", fields: [calendarId, closingBoundaryId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
+  editions             ChartEdition[]
+
+  @@unique([calendarId, chartDate])
+  @@index([calendarId, methodologyVersionId])
+  @@index([calendarId, openingBoundaryId])
+  @@index([calendarId, closingBoundaryId])
+  @@map("tracking_periods")
+}
+
+model ReleaseTrackAttribution {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trackId        String        @map("track_id") @db.Uuid
+  familyId       String        @map("family_id") @db.Uuid
+  effectiveFrom  DateTime      @map("effective_from") @db.Date
+  effectiveUntil DateTime?     @map("effective_until") @db.Date
+  track          Track         @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  family         ReleaseFamily @relation(fields: [familyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([trackId, effectiveFrom])
+  @@index([familyId, effectiveFrom])
+  @@map("release_track_attributions")
+}
+
+model SourceAuthorizationVersion {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordingId String            @map("recording_id") @db.Uuid
+  source      String
+  seriesKey   String            @map("series_key")
+  validFrom   DateTime          @map("valid_from") @db.Timestamptz(3)
+  validUntil  DateTime?         @map("valid_until") @db.Timestamptz(3)
+  approvedBy  String            @map("approved_by")
+  evidenceRef String            @map("evidence_ref")
+  mayPublish  Boolean           @default(false) @map("may_publish")
+  recording   PlatformRecording @relation(fields: [recordingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  snapshots   StreamSnapshot[]
+
+  @@index([recordingId, source, seriesKey, validFrom])
+  @@map("source_authorization_versions")
+}
+
+model SnapshotSlot {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordingId String             @map("recording_id") @db.Uuid
+  boundaryId  String             @map("boundary_id") @db.Uuid
+  recording   PlatformRecording  @relation(fields: [recordingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  boundary    TrackingBoundary   @relation(fields: [boundaryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  snapshots   StreamSnapshot[]
+  decisions   SnapshotDecision[]
+
+  @@unique([recordingId, boundaryId])
+  @@index([boundaryId])
+  @@map("snapshot_slots")
+}
+
+model StreamSnapshot {
+  id               String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slotId           String                      @map("slot_id") @db.Uuid
+  source           String
+  sourceKey        String                      @map("source_key")
+  count            BigInt?
+  seriesKey        String                      @map("series_key")
+  observedAt       DateTime                    @map("observed_at") @db.Timestamptz(3)
+  effectiveAt      DateTime                    @map("effective_at") @db.Timestamptz(3)
+  timeBasis        String                      @map("time_basis")
+  ingestedAt       DateTime                    @default(now()) @map("ingested_at") @db.Timestamptz(3)
+  validationStatus String                      @map("validation_status")
+  actor            String
+  evidenceRef      String                      @map("evidence_ref")
+  authorizationId  String?                     @map("authorization_id") @db.Uuid
+  slot             SnapshotSlot                @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  authorization    SourceAuthorizationVersion? @relation(fields: [authorizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  decisions        SnapshotDecision[]
+
+  @@unique([id, slotId])
+  @@unique([source, sourceKey])
+  @@index([slotId, effectiveAt])
+  @@index([authorizationId])
+  @@map("stream_snapshots")
+}
+
+model SnapshotDecision {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slotId             String             @map("slot_id") @db.Uuid
+  sequence           Int
+  observationId      String?            @map("observation_id") @db.Uuid
+  previousDecisionId String?            @map("previous_decision_id") @db.Uuid
+  actor              String
+  reason             String
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  slot               SnapshotSlot       @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  observation        StreamSnapshot?    @relation(fields: [observationId, slotId], references: [id, slotId], onDelete: Restrict, onUpdate: Restrict)
+  previousDecision   SnapshotDecision?  @relation("DecisionHistory", fields: [previousDecisionId, slotId], references: [id, slotId], onDelete: Restrict, onUpdate: Restrict)
+  nextDecisions      SnapshotDecision[] @relation("DecisionHistory")
+
+  @@unique([id, slotId])
+  @@unique([slotId, sequence])
+  @@index([observationId, slotId])
+  @@index([previousDecisionId, slotId])
+  @@map("snapshot_decisions")
+}
+
+model ChartEdition {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  chartDefinitionId String            @map("chart_definition_id") @db.Uuid
+  periodId          String            @map("period_id") @db.Uuid
+  revision          Int
+  inputDigest       String            @map("input_digest")
+  state             String
+  coverage          Json
+  metricBasis       Json              @map("metric_basis")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  chartDefinition   ChartDefinition   @relation(fields: [chartDefinitionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  period            TrackingPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  entries           ChartEntry[]
+  publication       ChartPublication?
+
+  @@unique([chartDefinitionId, periodId, id])
+  @@unique([chartDefinitionId, periodId, revision])
+  @@unique([chartDefinitionId, periodId, inputDigest])
+  @@index([periodId])
+  @@map("chart_editions")
+}
+
+model ChartEntry {
+  editionId       String         @map("edition_id") @db.Uuid
+  rank            Int
+  trackId         String?        @map("track_id") @db.Uuid
+  releaseFamilyId String?        @map("release_family_id") @db.Uuid
+  metrics         Json
+  edition         ChartEdition   @relation(fields: [editionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  track           Track?         @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releaseFamily   ReleaseFamily? @relation(fields: [releaseFamilyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([editionId, rank])
+  @@unique([editionId, trackId])
+  @@unique([editionId, releaseFamilyId])
+  @@index([trackId])
+  @@index([releaseFamilyId])
+  @@map("chart_entries")
+}
+
+model ChartPublication {
+  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  chartDefinitionId String                 @map("chart_definition_id") @db.Uuid
+  periodId          String                 @map("period_id") @db.Uuid
+  editionId         String                 @map("edition_id") @db.Uuid
+  previousEditionId String?                @map("previous_edition_id") @db.Uuid
+  status            String
+  requestKey        String                 @unique @map("request_key")
+  actor             String
+  reason            String
+  publishedAt       DateTime               @default(now()) @map("published_at") @db.Timestamptz(3)
+  edition           ChartEdition           @relation(fields: [chartDefinitionId, periodId, editionId], references: [chartDefinitionId, periodId, id], onDelete: Restrict, onUpdate: Restrict)
+  priorPublication  ChartPublication?      @relation("PublicationHistory", fields: [chartDefinitionId, periodId, previousEditionId], references: [chartDefinitionId, periodId, editionId], onDelete: Restrict, onUpdate: Restrict)
+  laterPublications ChartPublication[]     @relation("PublicationHistory")
+  heads             ChartPublicationHead[]
+  outbox            ChartOutbox?
+
+  @@unique([chartDefinitionId, periodId, editionId])
+  @@index([chartDefinitionId, periodId, previousEditionId])
+  @@map("chart_publications")
+}
+
+model ChartPublicationHead {
+  chartDefinitionId String           @map("chart_definition_id") @db.Uuid
+  periodId          String           @map("period_id") @db.Uuid
+  editionId         String           @map("edition_id") @db.Uuid
+  publication       ChartPublication @relation(fields: [chartDefinitionId, periodId, editionId], references: [chartDefinitionId, periodId, editionId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([chartDefinitionId, periodId])
+  @@map("chart_publication_heads")
+}
+
+model ChartPublicationRequest {
+  requestKey    String   @id @map("request_key")
+  requestDigest String   @map("request_digest")
+  result        Json
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("chart_publication_requests")
+}
+
+model ChartOutbox {
+  publicationId String           @id @map("publication_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  attemptCount  Int              @default(0) @map("attempt_count")
+  nextAttemptAt DateTime         @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  dispatchedAt  DateTime?        @map("dispatched_at") @db.Timestamptz(3)
+  publication   ChartPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("chart_outbox")
+}
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(3)
+
+  sessions    Session[]
+  accounts    Account[]
+  roles       UserRole[]
+  permissions UserPermission[]
+  ownerships  ArtistOwnership[]
+
+  @@index([createdAt, id])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@index([expiresAt])
+  @@map("verifications")
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@index([lastRequest])
+  @@map("rate_limits")
+}
+
+model UserRole {
+  userId    String   @map("user_id")
+  role      String
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy String?  @map("granted_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, role])
+  @@index([role, userId])
+  @@map("user_roles")
+}
+
+model UserPermission {
+  userId     String   @map("user_id")
+  permission String
+  grantedAt  DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy  String?  @map("granted_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permission])
+  @@map("user_permissions")
+}
+
+model ArtistOwnership {
+  artistId  String   @map("artist_id") @db.Uuid
+  userId    String   @map("user_id")
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy String?  @map("granted_by")
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([artistId, userId])
+  @@index([userId, artistId])
+  @@map("artist_ownerships")
+}
+
+model AdminAuditEvent {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String   @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([createdAt, id])
+  @@map("admin_audit_events")
+}

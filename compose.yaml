@@ -1,0 +1,147 @@
+services:
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: endercharts
+      POSTGRES_USER: endercharts_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Run pnpm setup:local}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Run pnpm setup:local}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Run pnpm setup:local}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/10-local-roles.sql:/docker-entrypoint-initdb.d/10-local-roles.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8.12.0-trixie
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run pnpm setup:local}
+    command:
+      - sh
+      - -ec
+      - >-
+        case "$$REDIS_PASSWORD" in ''|*[!0-9a-f]*) exit 1 ;; esac;
+        test "$${#REDIS_PASSWORD}" -ge 32;
+        umask 077;
+        printf 'appendonly yes\nmaxmemory-policy noeviction\nrequirepass %s\n' "$$REDIS_PASSWORD" > /tmp/endercharts-redis.conf;
+        exec redis-server /tmp/endercharts-redis.conf
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG',
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      target: migrate
+    environment:
+      APP_ENV: local
+      DIRECT_DATABASE_URL: postgresql://endercharts_migrator:${POSTGRES_MIGRATOR_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+    environment:
+      APP_ENV: local
+      API_INTERNAL_ORIGIN: http://api:3001
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/live').then(r=>{if(!r.ok)process.exitCode=1})",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      target: api
+    environment:
+      APP_ENV: local
+      PORT: 3001
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run pnpm setup:local}
+      DATABASE_URL: postgresql://endercharts_app:${POSTGRES_APP_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts
+    ports:
+      - "127.0.0.1:${API_PORT:-3001}:3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health/ready').then(r=>{if(!r.ok)process.exitCode=1})",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      target: worker
+    environment:
+      APP_ENV: local
+      WORKER_HEALTH_PORT: 3002
+      QUEUE_REDIS_URL: redis://:${REDIS_PASSWORD:?Run pnpm setup:local}@redis:6379
+      QUEUE_PREFIX: ${QUEUE_PREFIX:-endercharts-local}
+    ports:
+      - "127.0.0.1:${WORKER_HEALTH_PORT:-3002}:3002"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/health/ready').then(r=>{if(!r.ok)process.exitCode=1})",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    stop_grace_period: 15s
+
+volumes:
+  postgres-data:
+  redis-data:

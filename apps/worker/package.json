@@ -1,0 +1,22 @@
+{
+  "name": "@endercharts/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --exclude \"**/node_modules/**\" src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node dist/smoke.js"
+  },
+  "dependencies": {
+    "@endercharts/config": "workspace:*",
+    "bullmq": "5.81.6",
+    "ioredis": "5.11.1"
+  }
+}
