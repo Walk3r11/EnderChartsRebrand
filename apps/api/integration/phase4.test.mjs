@@ -305,6 +305,8 @@ test(
     const latest = publicChart(hot, "latest");
     const guest = await send("GET", `${latest}?limit=1`, 200);
     assert.match(guest.headers["cache-control"], /public/);
+    assert.equal(guest.json().methodologyVersion, methodology.version);
+    assert.equal(guest.json().correctionReason, null);
     assert.equal(guest.json().items[0].streams.combined, "107");
     assert.equal(guest.json().items[0].lifetime.combined, "9007199254741100");
     assert.equal(guest.json().nextAfterRank, 1);
@@ -431,12 +433,38 @@ test(
     assert.notEqual(refreshed.headers.etag, guest.headers.etag);
     assert.equal(refreshed.json().items[0].streams.combined, "157");
     assert.equal(refreshed.json().status, "corrected");
+    const publicCorrectionReason =
+      "The edition was recalculated after a change to its chart inputs.";
+    assert.equal(refreshed.json().methodologyVersion, methodology.version);
+    assert.equal(refreshed.json().correctionReason, publicCorrectionReason);
+    assert.ok(!refreshed.body.includes(correction.reason));
     const correctedHistory = await json("GET", historyPath, 200);
     assert.equal(
       correctedHistory.items[0].editionId,
       corrected.editions[0].editionId,
     );
     assert.equal(correctedHistory.items[0].streams.combined, "157");
+    assert.equal(
+      correctedHistory.items[0].methodologyVersion,
+      methodology.version,
+    );
+    assert.equal(
+      correctedHistory.items[0].correctionReason,
+      publicCorrectionReason,
+    );
+    const correctedArchive = await json(
+      "GET",
+      publicChart(hot, "archive"),
+      200,
+    );
+    assert.equal(
+      correctedArchive.items[0].methodologyVersion,
+      methodology.version,
+    );
+    assert.equal(
+      correctedArchive.items[0].correctionReason,
+      publicCorrectionReason,
+    );
 
     const audit = await database.adminAuditEvent.findFirst({
       where: {

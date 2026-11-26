@@ -1,6 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isIP } from "node:net";
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
+import type { BetterAuthOptions } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { verifyPassword } from "better-auth/crypto";
 import type { DatabaseClient } from "@endercharts/database";
 import {
   isRole,
@@ -45,6 +48,13 @@ const recoveryRequests = new Set([
   "/api/auth/request-password-reset",
   "/api/auth/send-verification-email",
 ]);
+
+type IdentityTransaction = Parameters<
+  Parameters<DatabaseClient["$transaction"]>[0]
+>[0];
+
+type CredentialOperation =
+  { action: "sign-in"; verifiedHash?: string } | { action: "reset" };
 
 function requestOrigin(
   options: Pick<IdentityOptions, "origin" | "secret" | "secure">,
@@ -157,6 +167,24 @@ export function createIdentity(options: IdentityOptions): Identity {
   const origin = requestOrigin(options);
   const { database, secret, secure } = options;
   const ipHeader = options.clientIpHeader ?? "x-endercharts-client-ip";
+  const credentialOperation = new AsyncLocalStorage<CredentialOperation>();
+  const createAdapter = prismaAdapter(database, {
+    provider: "postgresql",
+    transaction: true,
+  });
+
+  function withAccessFence<Result>(
+    work: (tx: IdentityTransaction) => Promise<Result>,
+  ): Promise<Result> {
+    return database.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(524530003::bigint)`;
+        return work(tx);
+      },
+      { isolationLevel: "ReadCommitted", timeout: 15_000 },
+    );
+  }
+
   const send = async (
     type: IdentityMail["type"],
     email: string,
@@ -175,10 +203,53 @@ export function createIdentity(options: IdentityOptions): Identity {
     baseURL: origin,
     basePath: "/api/auth",
     trustedOrigins: [origin],
-    database: prismaAdapter(database, {
-      provider: "postgresql",
-      transaction: true,
-    }),
+    database(authOptions: BetterAuthOptions) {
+      const adapter = createAdapter(authOptions);
+      const { create, transaction } = adapter;
+      const transactionAdapter = (tx: IdentityTransaction) =>
+        prismaAdapter(tx, { provider: "postgresql" })(authOptions);
+
+      adapter.create = async (input) => {
+        if (input.model !== "session") return create(input);
+
+        const operation = credentialOperation.getStore();
+        const { userId } = input.data as { userId?: unknown };
+        if (
+          operation?.action !== "sign-in" ||
+          !operation.verifiedHash ||
+          typeof userId !== "string"
+        ) {
+          throw new APIError("UNAUTHORIZED");
+        }
+
+        // Password verification is expensive and runs before the lock. Check that
+        // it is still current before writing a session under the revocation fence.
+        return withAccessFence(async (tx) => {
+          const credential = await tx.account.findFirst({
+            where: {
+              userId,
+              accountId: userId,
+              providerId: "credential",
+              user: { emailVerified: true, disabledAt: null },
+            },
+            select: { password: true },
+          });
+          if (credential?.password !== operation.verifiedHash)
+            throw new APIError("UNAUTHORIZED");
+          return transactionAdapter(tx).create(input);
+        });
+      };
+
+      adapter.transaction = (work) => {
+        if (credentialOperation.getStore()?.action !== "reset")
+          return transaction(work);
+        // Take the lock before Better Auth takes any snapshot for session deletion.
+        // Token consumption, revocation and password replacement share this transaction.
+        return withAccessFence((tx) => work(transactionAdapter(tx)));
+      };
+
+      return adapter;
+    },
     logger: { disabled: true },
     advanced: {
       useSecureCookies: secure,
@@ -192,6 +263,15 @@ export function createIdentity(options: IdentityOptions): Identity {
       requireEmailVerification: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
+      password: {
+        async verify(input) {
+          const verified = await verifyPassword(input);
+          const operation = credentialOperation.getStore();
+          if (verified && operation?.action === "sign-in")
+            operation.verifiedHash = input.hash;
+          return verified;
+        },
+      },
       autoSignIn: false,
       resetPasswordTokenExpiresIn: 900,
       revokeSessionsOnPasswordReset: true,
@@ -223,19 +303,6 @@ export function createIdentity(options: IdentityOptions): Identity {
         "/reset-password": { window: 60, max: 8 },
       },
     },
-    databaseHooks: {
-      session: {
-        create: {
-          before: async ({ userId }) => {
-            const user = await database.user.findUnique({
-              where: { id: userId },
-              select: { disabledAt: true, emailVerified: true },
-            });
-            if (!user?.emailVerified || user.disabledAt) return false;
-          },
-        },
-      },
-    },
   });
 
   async function principal(headers: Headers): Promise<Principal | null> {
@@ -262,6 +329,37 @@ export function createIdentity(options: IdentityOptions): Identity {
     ) {
       return error(403, "origin_rejected", "Request origin is not permitted.");
     }
+
+    if (pathname === "/api/auth/reset-password") {
+      const mediaType = request.headers.get("content-type")?.split(";", 1)[0];
+      if (mediaType?.trim().toLowerCase() !== "application/json") {
+        return error(
+          415,
+          "unsupported_content_type",
+          "Use a JSON request body.",
+        );
+      }
+      const body: unknown = await request
+        .clone()
+        .json()
+        .catch(() => null);
+      if (
+        location.searchParams.has("token") ||
+        !body ||
+        typeof body !== "object" ||
+        !("token" in body) ||
+        typeof body.token !== "string" ||
+        !body.token ||
+        !("newPassword" in body) ||
+        typeof body.newPassword !== "string"
+      ) {
+        return error(
+          400,
+          "invalid_request",
+          "The authentication request could not be completed.",
+        );
+      }
+    }
     const headers = new Headers(request.headers);
     if (!isIP(headers.get(ipHeader) ?? "")) {
       // Direct loopback calls have a bounded bucket. Ingress supplies the trusted header.
@@ -269,7 +367,18 @@ export function createIdentity(options: IdentityOptions): Identity {
     }
 
     try {
-      const response = await auth.handler(new Request(request, { headers }));
+      const authRequest = new Request(request, { headers });
+      const operation: CredentialOperation | undefined =
+        pathname === "/api/auth/sign-in/email"
+          ? { action: "sign-in" }
+          : pathname === "/api/auth/reset-password"
+            ? { action: "reset" }
+            : undefined;
+      const response = operation
+        ? await credentialOperation.run(operation, () =>
+            auth.handler(authRequest),
+          )
+        : await auth.handler(authRequest);
       if (response.status === 429) {
         return error(
           429,

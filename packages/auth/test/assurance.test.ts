@@ -171,6 +171,32 @@ describe.skipIf(!integrationUrl)("Better Auth with PostgreSQL", () => {
       return secureSessionCookie!.split(";")[0]!;
     };
 
+    async function throughAccessFence<Result>(work: () => Promise<Result>) {
+      const { pending } = await database.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(524530003::bigint)`;
+        const pending = work();
+        void pending.catch(() => undefined);
+        await expect
+          .poll(
+            async () => {
+              const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_locks
+              WHERE locktype = 'advisory' AND NOT granted
+                AND classid = 0 AND objid = 524530003 AND objsubid = 1
+                AND pg_backend_pid() = ANY (pg_blocking_pids(pid))
+            ) AS waiting
+          `;
+              return row?.waiting;
+            },
+            { timeout: 3_500 },
+          )
+          .toBe(true);
+        return { pending };
+      });
+      return pending;
+    }
+
     try {
       const user = await provisionLocalUser(database, {
         email,
@@ -237,7 +263,7 @@ describe.skipIf(!integrationUrl)("Better Auth with PostgreSQL", () => {
       expect(verified.headers.getSetCookie()).toHaveLength(0);
       expect(await verified.json()).toEqual({ status: true });
 
-      const first = await login(password, user.id);
+      const first = await throughAccessFence(() => login(password, user.id));
       const session = await request("/api/auth/get-session", undefined, {
         cookie: first,
       });
@@ -293,10 +319,22 @@ describe.skipIf(!integrationUrl)("Better Auth with PostgreSQL", () => {
       const token =
         resetUrl.searchParams.get("token") ??
         resetUrl.pathname.split("/").at(-1)!;
-      const changed = await request("/api/auth/reset-password", {
-        token,
-        newPassword: replacement,
-      });
+
+      const queryOnly = new URL("/api/auth/reset-password", origin);
+      queryOnly.searchParams.set("token", token);
+      expect(
+        (await request(queryOnly.href, { newPassword: replacement })).status,
+      ).toBe(400);
+      expect(
+        Boolean(await identity.principal(new Headers({ cookie: fourth }))),
+      ).toBe(true);
+
+      const changed = await throughAccessFence(() =>
+        request("/api/auth/reset-password", {
+          token,
+          newPassword: replacement,
+        }),
+      );
       expect(changed.status).toBe(200);
       expect(await changed.json()).toEqual({ status: true });
       expect(

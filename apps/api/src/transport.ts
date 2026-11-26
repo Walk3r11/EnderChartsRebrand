@@ -4,11 +4,11 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from "@nestjs/common";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ApiContext } from "./context.js";
 import { requestHeaders } from "./context.js";
+import { createOpenApi } from "./openapi.js";
 
 const messages: Record<number, string> = {
   400: "Invalid request",
@@ -168,37 +168,7 @@ export function configureApiTransport(
   });
 
   if (!context.secure) {
-    const document = SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle("EnderCharts API")
-        .setVersion("1")
-        .addCookieAuth("better-auth.session_token")
-        .build(),
-    );
-    for (const [path, method, summary] of [
-      ["/api/auth/sign-in/email", "post", "Sign in with email and password"],
-      ["/api/auth/get-session", "get", "Read the current session user"],
-      ["/api/auth/sign-out", "post", "Revoke the current session"],
-      ["/api/auth/request-password-reset", "post", "Request password recovery"],
-      ["/api/auth/reset-password", "post", "Exchange a valid recovery token"],
-      ["/api/auth/verify-email", "get", "Verify an email token"],
-      [
-        "/api/auth/send-verification-email",
-        "post",
-        "Request a verification email",
-      ],
-    ] as const) {
-      document.paths[path] = {
-        [method]: {
-          summary,
-          responses: {
-            "200": { description: "Completed" },
-            "400": { description: "Invalid request" },
-          },
-        },
-      };
-    }
+    const document = createOpenApi(app);
     adapter.get("/api/v1/openapi.json", async () => document);
   }
 }

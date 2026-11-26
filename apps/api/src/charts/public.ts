@@ -11,15 +11,16 @@ import {
 type Dataset = "authorized" | "fixture";
 type PublishedStatus = "finalized" | "corrected";
 
-interface Edition {
+interface PublicationRow {
   id: string;
   date: string;
-  chart: ChartKey;
   status: PublishedStatus;
-  publishedAt: string;
+  methodologyVersion: number;
 }
 
-interface EditionRow extends Edition {
+interface EditionRow extends PublicationRow {
+  chart: ChartKey;
+  publishedAt: string;
   coverage: unknown;
   entries: {
     rank: number;
@@ -33,10 +34,14 @@ interface EditionRow extends Edition {
   }[];
 }
 
-interface ArchiveRow {
-  id: string;
-  date: string;
-  status: PublishedStatus;
+function publicationDetails({ methodologyVersion, status }: PublicationRow) {
+  return {
+    methodologyVersion,
+    correctionReason:
+      status === "corrected"
+        ? "The edition was recalculated after a change to its chart inputs."
+        : null,
+  };
 }
 
 /** Query the authoritative pointer and its page in one PostgreSQL snapshot. */
@@ -52,10 +57,12 @@ export async function publicEdition(
     WITH approved AS (
       SELECT pub.edition_id AS id, pub.status,
         to_char(pub.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "publishedAt",
-        c.key AS chart, to_char(period.chart_date, 'YYYY-MM-DD') AS date, e.coverage
+        c.key AS chart, to_char(period.chart_date, 'YYYY-MM-DD') AS date, e.coverage,
+        methodology.version AS "methodologyVersion"
       FROM chart_publication_heads head
       JOIN chart_definitions c ON c.id = head.chart_definition_id
       JOIN tracking_periods period ON period.id = head.period_id
+      JOIN methodology_versions methodology ON methodology.id = period.methodology_version_id
       JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
         AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
       JOIN chart_editions e ON e.id = head.edition_id
@@ -114,6 +121,7 @@ export async function publicEdition(
     date: edition.date,
     editionId: edition.id,
     status: edition.status,
+    ...publicationDetails(edition),
     publishedAt: edition.publishedAt,
     coverage: coverageTotals(edition.coverage),
     items,
@@ -129,11 +137,13 @@ export async function publicArchive(
   before: string | null,
   limit: number,
 ) {
-  const rows = await db.$queryRaw<ArchiveRow[]>`
-    SELECT head.edition_id AS id, to_char(period.chart_date, 'YYYY-MM-DD') AS date, pub.status
+  const rows = await db.$queryRaw<PublicationRow[]>`
+    SELECT head.edition_id AS id, to_char(period.chart_date, 'YYYY-MM-DD') AS date, pub.status,
+      methodology.version AS "methodologyVersion"
     FROM chart_publication_heads head
     JOIN chart_definitions c ON c.id = head.chart_definition_id
     JOIN tracking_periods period ON period.id = head.period_id
+    JOIN methodology_versions methodology ON methodology.id = period.methodology_version_id
     JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
       AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
     WHERE c.key = ${chart} AND pub.status IN ('finalized', 'corrected')
@@ -157,17 +167,17 @@ export async function publicArchive(
   `;
   return {
     chart,
-    items: rows
-      .slice(0, limit)
-      .map(({ id, date, status }) => ({ editionId: id, date, status })),
+    items: rows.slice(0, limit).map((row) => ({
+      editionId: row.id,
+      date: row.date,
+      status: row.status,
+      ...publicationDetails(row),
+    })),
     nextBefore: rows.length > limit ? (rows[limit - 1]?.date ?? null) : null,
   };
 }
 
-interface HistoryRow {
-  id: string;
-  date: string;
-  status: PublishedStatus;
+interface HistoryRow extends PublicationRow {
   metrics: unknown;
   rank: number | null;
 }
@@ -205,12 +215,14 @@ export async function publicSubjectHistory(
       SELECT jsonb_agg(to_jsonb(page) ORDER BY page.date DESC)
       FROM (
         SELECT head.edition_id AS id, to_char(p.chart_date, 'YYYY-MM-DD') AS date, pub.status, entry.rank,
+          methodology.version AS "methodologyVersion",
           CASE WHEN ${ranks} THEN entry.metrics ELSE streams.metrics END AS metrics
         FROM chart_publication_heads head
         JOIN chart_definitions c ON c.id = head.chart_definition_id
         JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
           AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
         JOIN tracking_periods p ON p.id = head.period_id
+        JOIN methodology_versions methodology ON methodology.id = p.methodology_version_id
         JOIN chart_editions e ON e.id = head.edition_id
         LEFT JOIN chart_entries entry
           ON ${ranks} AND entry.edition_id = head.edition_id AND entry.track_id = subject.id
@@ -246,16 +258,15 @@ export async function publicSubjectHistory(
   if (!result) throw new NotFoundException("Published subject not found.");
   const rows = result.entries;
 
-  const items = rows
-    .slice(0, limit)
-    .map(({ id, date, status, metrics, rank }) => ({
-      editionId: id,
-      date,
-      editionStatus: status,
-      ...(ranks
-        ? { rank, ...rankStatistics(metrics) }
-        : historyMetrics(metrics)),
-    }));
+  const items = rows.slice(0, limit).map((row) => ({
+    editionId: row.id,
+    date: row.date,
+    editionStatus: row.status,
+    ...publicationDetails(row),
+    ...(ranks
+      ? { rank: row.rank, ...rankStatistics(row.metrics) }
+      : historyMetrics(row.metrics)),
+  }));
   return {
     subjectId,
     chart,

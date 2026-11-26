@@ -33,6 +33,7 @@ import {
   parse,
   type ApiContext,
 } from "./context.js";
+import { ApiJsonBody, ApiOffsetPage } from "./openapi.js";
 
 const userStatus = z.strictObject({ disabled: z.boolean() });
 const roleChanges = z.strictObject({
@@ -84,6 +85,7 @@ export class AccountController {
   }
 
   @Post("data-requests")
+  @ApiJsonBody(privacyRequest)
   @ApiOperation({
     summary: "Record a first-party data export or deletion request for review",
   })
@@ -108,6 +110,7 @@ export class UserAdminController {
   constructor(@Inject(API_CONTEXT) private readonly context: ApiContext) {}
 
   @Get()
+  @ApiOffsetPage()
   @ApiOperation({ summary: "List protected account metadata" })
   async list(@Req() req: FastifyRequest, @Query() query: unknown) {
     await this.context.authorize(req, "users.read");
@@ -130,6 +133,7 @@ export class UserAdminController {
   }
 
   @Patch(":id")
+  @ApiJsonBody(userStatus)
   @ApiOperation({
     summary: "Disable or enable an account and revoke disabled sessions",
   })
@@ -163,6 +167,7 @@ export class UserAdminController {
   }
 
   @Put(":id/roles")
+  @ApiJsonBody(roleChanges)
   @ApiOperation({
     summary: "Replace assigned roles and explicit publication grants",
   })
@@ -248,6 +253,7 @@ export class UserAdminController {
   }
 
   @Put(":id/artist-ownership/:artistId")
+  @ApiJsonBody(ownership)
   @ApiOperation({
     summary: "Grant or revoke a verified artist account's resource ownership",
   })

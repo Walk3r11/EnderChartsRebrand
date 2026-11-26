@@ -146,7 +146,8 @@ export const pageQuery = z.strictObject({
 export function page<T>(items: T[], limit: number, offset: number) {
   return {
     items: items.slice(0, limit),
-    nextOffset: items.length > limit ? offset + limit : null,
+    nextOffset:
+      items.length > limit && offset + limit <= 9_999 ? offset + limit : null,
   };
 }
 

@@ -15,7 +15,7 @@ import {
   Res,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiParam, ApiQuery, ApiTags } from "@nestjs/swagger";
 import {
   ChartService,
   ChartServiceError,
@@ -29,6 +29,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { API_CONTEXT } from "../context.js";
 import type { ApiContext } from "../context.js";
+import { ApiCachedResponse, ApiJsonBody } from "../openapi.js";
 import {
   asObject,
   bodyFields,
@@ -47,6 +48,7 @@ import {
   publicEdition,
   publicSubjectHistory,
 } from "./public.js";
+import { ApiChartPage, chartRequests, chartResponses } from "./openapi.js";
 
 type WebRequest = Pick<FastifyRequest, "headers">;
 type WebReply = Pick<FastifyReply, "header" | "code">;
@@ -60,11 +62,14 @@ function pageLimit(limit: unknown): number {
 }
 
 @ApiTags("Public charts")
+@ApiParam({ name: "chart", enum: ["ender-hot-100", "ender-200"] })
 @Controller("api/v1/charts")
 export class ChartPublicController {
   constructor(@Inject(API_CONTEXT) private readonly api: ApiContext) {}
 
   @Get(":chart/latest")
+  @ApiChartPage("afterRank")
+  @ApiCachedResponse(chartResponses.edition)
   async latest(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -84,6 +89,8 @@ export class ChartPublicController {
   }
 
   @Get(":chart/archive")
+  @ApiChartPage("before")
+  @ApiCachedResponse(chartResponses.archive)
   async archive(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -102,6 +109,8 @@ export class ChartPublicController {
   }
 
   @Get(":chart/:date")
+  @ApiChartPage("afterRank")
+  @ApiCachedResponse(chartResponses.edition)
   async edition(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -128,6 +137,8 @@ export class ChartHistoryController {
   constructor(@Inject(API_CONTEXT) private readonly api: ApiContext) {}
 
   @Get("tracks/:id/streaming-history")
+  @ApiChartPage("before")
+  @ApiCachedResponse(chartResponses.streamHistory)
   async trackStreams(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -150,6 +161,8 @@ export class ChartHistoryController {
   }
 
   @Get("tracks/:id/chart-performance")
+  @ApiChartPage("before")
+  @ApiCachedResponse(chartResponses.rankHistory)
   async trackRanks(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -172,6 +185,8 @@ export class ChartHistoryController {
   }
 
   @Get("releases/:id/streaming-history")
+  @ApiChartPage("before")
+  @ApiCachedResponse(chartResponses.streamHistory)
   async releaseStreams(
     @Req() request: WebRequest,
     @Res({ passthrough: true }) response: WebReply,
@@ -275,11 +290,13 @@ function mapLedgerError(error: unknown): never {
 
 @ApiTags("Chart administration")
 @ApiCookieAuth()
+@ApiParam({ name: "chart", enum: ["ender-hot-100", "ender-200"] })
 @Controller("api/v1/admin/charts")
 export class ChartAdminController {
   constructor(@Inject(API_CONTEXT) private readonly api: ApiContext) {}
 
   @Post(":chart/periods")
+  @ApiJsonBody(chartRequests.methodologyPeriod)
   @Header("Cache-Control", "no-store")
   async registerPeriod(
     @Req() request: WebRequest,
@@ -317,6 +334,7 @@ export class ChartAdminController {
   }
 
   @Post(":chart/generate")
+  @ApiJsonBody(chartRequests.generate)
   @Header("Cache-Control", "no-store")
   async generate(
     @Req() request: WebRequest,
@@ -364,6 +382,7 @@ export class ChartAdminController {
   }
 
   @Post(":chart/publish")
+  @ApiJsonBody(chartRequests.publish)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async publish(
@@ -414,6 +433,7 @@ export class ChartAdminController {
   }
 
   @Post(":chart/correct")
+  @ApiJsonBody(chartRequests.correct)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async correct(
@@ -461,6 +481,7 @@ export class ChartAdminController {
   }
 
   @Get(":chart/anomalies")
+  @ApiChartPage("before")
   @Header("Cache-Control", "no-store")
   async anomalies(
     @Req() request: WebRequest,
@@ -531,6 +552,7 @@ export class ObservationAdminController {
   constructor(@Inject(API_CONTEXT) private readonly api: ApiContext) {}
 
   @Post()
+  @ApiJsonBody(chartRequests.append)
   @Header("Cache-Control", "no-store")
   async append(@Req() request: WebRequest, @Body() input: unknown) {
     const principal = await this.api.authorize(request, "observations.write");
@@ -612,6 +634,7 @@ export class ObservationAdminController {
   }
 
   @Post("authorizations")
+  @ApiJsonBody(chartRequests.authorizeSource)
   @Header("Cache-Control", "no-store")
   async authorizeSource(@Req() request: WebRequest, @Body() input: unknown) {
     const principal = await this.api.authorize(request, "sources.manage");
@@ -658,6 +681,7 @@ export class ObservationAdminController {
   }
 
   @Get("collection")
+  @ApiQuery({ name: "boundaryId", schema: { type: "string", format: "uuid" } })
   @Header("Cache-Control", "no-store")
   async collection(
     @Req() request: WebRequest,
@@ -684,6 +708,17 @@ export class ObservationAdminController {
   }
 
   @Get()
+  @ApiQuery({ name: "slotId", schema: { type: "string", format: "uuid" } })
+  @ApiQuery({
+    name: "afterId",
+    required: false,
+    schema: { type: "string", format: "uuid" },
+  })
+  @ApiQuery({
+    name: "limit",
+    required: false,
+    schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+  })
   @Header("Cache-Control", "no-store")
   async inspect(
     @Req() request: WebRequest,
@@ -720,6 +755,16 @@ export class ObservationAdminController {
   }
 
   @Get(":slotId/decisions")
+  @ApiQuery({
+    name: "afterSequence",
+    required: false,
+    schema: { type: "integer", minimum: 0, maximum: 2147483647, default: 0 },
+  })
+  @ApiQuery({
+    name: "limit",
+    required: false,
+    schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
+  })
   @Header("Cache-Control", "no-store")
   async decisions(
     @Req() request: WebRequest,
@@ -757,6 +802,7 @@ export class ObservationAdminController {
   }
 
   @Post(":slotId/selection")
+  @ApiJsonBody(chartRequests.selection)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async select(

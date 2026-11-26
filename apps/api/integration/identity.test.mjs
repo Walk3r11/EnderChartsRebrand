@@ -443,8 +443,55 @@ test("malformed API payloads and documentation use the expected server policies"
   const request = fixture.request;
   const openapi = await request("GET", "/api/v1/openapi.json");
   assert.equal(openapi.statusCode, 200, openapi.body);
-  assert.ok(openapi.json().paths["/api/v1/charts/{chart}/latest"]);
-  assert.ok(openapi.json().paths["/api/v1/admin/users"]);
+  const { components, paths } = openapi.json();
+  assert.deepEqual(components.securitySchemes.cookie, {
+    type: "apiKey",
+    in: "cookie",
+    name: "better-auth.session_token",
+  });
+  const authReset = paths["/api/auth/reset-password"].post;
+  const jsonSchema = (operation) =>
+    operation.requestBody.content["application/json"].schema;
+  assert.deepEqual(jsonSchema(authReset).required.sort(), [
+    "newPassword",
+    "token",
+  ]);
+  for (const path of ["revoke-sessions", "revoke-other-sessions"]) {
+    assert.deepEqual(paths[`/api/auth/${path}`].post.security, [
+      { cookie: [] },
+    ]);
+  }
+  const latest = paths["/api/v1/charts/{chart}/latest"].get;
+  assert.equal(latest.security, undefined);
+  assert.equal(
+    latest.parameters.find(({ name }) => name === "limit").schema.maximum,
+    100,
+  );
+  assert.ok(latest.responses["304"]);
+  const chartSchema =
+    latest.responses["200"].content["application/json"].schema;
+  assert.equal(
+    chartSchema.properties.items.items.properties.streams.properties.combined
+      .type,
+    "string",
+  );
+  assert.equal(chartSchema.properties.methodologyVersion.type, "integer");
+  const publish = paths["/api/v1/admin/charts/{chart}/publish"].post;
+  assert.deepEqual(publish.security, [{ cookie: [] }]);
+  assert.deepEqual(jsonSchema(publish).required.sort(), [
+    "date",
+    "editionId",
+    "reason",
+    "requestKey",
+  ]);
+  assert.equal(jsonSchema(publish).additionalProperties, false);
+  assert.ok(publish.responses["422"]);
+  const createArtist = paths["/api/v1/admin/catalog/artists"].post;
+  assert.equal(jsonSchema(createArtist).additionalProperties, false);
+  assert.deepEqual(jsonSchema(createArtist).required.sort(), [
+    "displayName",
+    "slug",
+  ]);
   const invalid = await request("POST", "/api/v1/admin/catalog/artists", {
     cookie: catalogAdmin.cookie,
     body: { slug: "valid-slug", displayName: "Fiction", internalNote: "no" },
@@ -462,4 +509,52 @@ test("malformed API payloads and documentation use the expected server policies"
   const response = await request("GET", "/api/v1/artists/" + randomUUID());
   assert.equal(response.statusCode, 404);
   assert.equal(response.headers["x-content-type-options"], "nosniff");
+
+  const createTrack = await request("POST", "/api/v1/admin/catalog/tracks", {
+    cookie: catalogAdmin.cookie,
+    body: {
+      slug: "public-link-fixture",
+      title: "Fictional track",
+      publish: true,
+    },
+  });
+  assert.equal(createTrack.statusCode, 201, createTrack.body);
+  const trackId = createTrack.json().id;
+  const mapping = { trackId, effectiveFrom: "2025-01-01" };
+  const spotify = await request(
+    "POST",
+    "/api/v1/admin/catalog/track-recordings",
+    {
+      cookie: catalogAdmin.cookie,
+      body: {
+        ...mapping,
+        platform: "SPOTIFY",
+        externalId: "fictional-spotify-recording",
+        url: "https://open.spotify.com/track/fictional?si=fixture#fragment",
+      },
+    },
+  );
+  assert.equal(spotify.statusCode, 201, spotify.body);
+  const soundcloud = await request(
+    "POST",
+    "/api/v1/admin/catalog/track-recordings",
+    {
+      cookie: catalogAdmin.cookie,
+      body: {
+        ...mapping,
+        platform: "SOUNDCLOUD",
+        externalId: "fictional-soundcloud-recording",
+        url: "https://soundcloud.com/operator/fictional-track/s-fixture",
+      },
+    },
+  );
+  assert.equal(soundcloud.statusCode, 403, soundcloud.body);
+  const track = await request("GET", `/api/v1/tracks/${trackId}`);
+  assert.equal(track.statusCode, 200, track.body);
+  assert.deepEqual(track.json().platformLinks, [
+    {
+      platform: "SPOTIFY",
+      url: "https://open.spotify.com/track/fictional",
+    },
+  ]);
 });

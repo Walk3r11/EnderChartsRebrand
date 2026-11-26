@@ -10,7 +10,7 @@ import {
   Query,
   Req,
 } from "@nestjs/common";
-import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
+import { ApiCookieAuth, ApiQuery, ApiTags } from "@nestjs/swagger";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
@@ -27,6 +27,7 @@ import {
   parse,
   slug,
 } from "./context.js";
+import { ApiJsonBody, ApiOffsetPage } from "./openapi.js";
 
 const visible = {
   get publishedAt() {
@@ -214,6 +215,7 @@ export class CatalogPublicController {
   }
 
   @Get("artists/:id/discography")
+  @ApiOffsetPage()
   async discography(@Param("id") raw: string, @Query() query: unknown) {
     const artistId = parse(id, raw);
     const { limit = 20, offset = 0 } = parse(pageQuery, query);
@@ -265,9 +267,10 @@ export class CatalogPublicController {
       slug: track.slug,
       title: track.title,
       artists: track.artistCredits.map((item) => item.artist),
-      platformLinks: track.recordingAssignments
-        .map((item) => item.recording)
-        .filter((item) => validPublicLink(item.platform, item.url)),
+      platformLinks: track.recordingAssignments.flatMap(({ recording }) => {
+        const url = publicTrackLink(recording.platform, recording.url);
+        return url ? [{ platform: recording.platform, url }] : [];
+      }),
     };
   }
 
@@ -306,6 +309,7 @@ export class CatalogPublicController {
   }
 
   @Get("release-families/:id")
+  @ApiOffsetPage()
   async family(@Param("id") raw: string, @Query() query: unknown) {
     const { limit = 20, offset = 0 } = parse(pageQuery, query);
     const row = found(
@@ -331,6 +335,11 @@ export class CatalogPublicController {
   }
 
   @Get("search")
+  @ApiOffsetPage()
+  @ApiQuery({
+    name: "q",
+    schema: { type: "string", minLength: 2, maxLength: 100 },
+  })
   async search(@Query() query: unknown) {
     const { q, limit = 20, offset = 0 } = parse(searchQuery, query);
     const match = { contains: q, mode: "insensitive" as const };
@@ -365,28 +374,38 @@ export class CatalogPublicController {
   }
 }
 
-function validPublicLink(
+function publicTrackLink(
   platform: string,
   raw: string | null | undefined,
-): boolean {
-  if (!raw) return false;
+): string | null {
+  if (!raw) return null;
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    return false;
+    return null;
   }
   const hosts =
     platform === "SPOTIFY"
       ? ["open.spotify.com"]
       : ["soundcloud.com", "www.soundcloud.com"];
-  return (
-    url.protocol === "https:" &&
-    hosts.includes(url.hostname) &&
-    !url.username &&
-    !url.password &&
-    !url.port
-  );
+  if (
+    url.protocol !== "https:" ||
+    !hosts.includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.port
+  )
+    return null;
+  // SoundCloud private share links can carry access information in the path.
+  if (
+    platform === "SOUNDCLOUD" &&
+    url.pathname.split("/").filter(Boolean).length !== 2
+  )
+    return null;
+  url.search = "";
+  url.hash = "";
+  return url.href;
 }
 
 @ApiTags("Catalog administration")
@@ -396,6 +415,7 @@ export class CatalogAdminController {
   constructor(@Inject(API_CONTEXT) private readonly context: ApiContext) {}
 
   @Get()
+  @ApiOffsetPage()
   async list(@Req() request: FastifyRequest, @Query() query: unknown) {
     await this.context.authorize(request, "catalog.read");
     const { limit = 20, offset = 0 } = parse(pageQuery, query);
@@ -424,6 +444,7 @@ export class CatalogAdminController {
   }
 
   @Post("artists")
+  @ApiJsonBody(artistNew)
   createArtist(@Req() request: FastifyRequest, @Body() body: unknown) {
     const { publish, ...data } = parse(artistNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
@@ -437,6 +458,7 @@ export class CatalogAdminController {
   }
 
   @Patch("artists/:id")
+  @ApiJsonBody(artistChanges)
   updateArtist(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -455,6 +477,7 @@ export class CatalogAdminController {
   }
 
   @Post("tracks")
+  @ApiJsonBody(trackNew)
   createTrack(@Req() request: FastifyRequest, @Body() body: unknown) {
     const { publish, artistIds = [], ...data } = parse(trackNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
@@ -472,6 +495,7 @@ export class CatalogAdminController {
   }
 
   @Patch("tracks/:id")
+  @ApiJsonBody(trackChanges)
   updateTrack(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -496,6 +520,7 @@ export class CatalogAdminController {
   }
 
   @Post("release-families")
+  @ApiJsonBody(familyNew)
   createFamily(@Req() request: FastifyRequest, @Body() body: unknown) {
     const { publish, ...data } = parse(familyNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
@@ -515,6 +540,7 @@ export class CatalogAdminController {
   }
 
   @Patch("release-families/:id")
+  @ApiJsonBody(familyChanges)
   updateFamily(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -539,6 +565,7 @@ export class CatalogAdminController {
   }
 
   @Post("releases")
+  @ApiJsonBody(releaseNew)
   createRelease(@Req() request: FastifyRequest, @Body() body: unknown) {
     const {
       publish,
@@ -566,6 +593,7 @@ export class CatalogAdminController {
   }
 
   @Patch("releases/:id")
+  @ApiJsonBody(releaseChanges)
   updateRelease(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -603,10 +631,12 @@ export class CatalogAdminController {
   }
 
   @Post("track-recordings")
+  @ApiJsonBody(platformAssociation)
   createAssociation(@Req() request: FastifyRequest, @Body() body: unknown) {
     const value = parse(platformAssociation, body);
-    if (value.url && !validPublicLink(value.platform, value.url))
-      throw new ForbiddenException("Unsupported provider origin");
+    const url = publicTrackLink(value.platform, value.url);
+    if (value.url && !url)
+      throw new ForbiddenException("Unsupported public provider link");
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
       const recording = await tx.platformRecording.upsert({
         where: {
@@ -618,7 +648,7 @@ export class CatalogAdminController {
         create: {
           platform: value.platform,
           externalId: value.externalId,
-          ...(value.url ? { url: value.url } : {}),
+          ...(url ? { url } : {}),
         },
         update: {},
         select: { id: true },
@@ -647,6 +677,7 @@ export class CatalogAdminController {
   }
 
   @Patch("track-recordings/:id")
+  @ApiJsonBody(closeMapping)
   closeAssociation(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -672,6 +703,7 @@ export class CatalogAdminController {
   }
 
   @Post("release-attributions")
+  @ApiJsonBody(releaseAttribution)
   createAttribution(@Req() request: FastifyRequest, @Body() body: unknown) {
     const value = parse(releaseAttribution, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
@@ -697,6 +729,7 @@ export class CatalogAdminController {
   }
 
   @Patch("release-attributions/:id")
+  @ApiJsonBody(closeMapping)
   closeAttribution(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,
@@ -729,6 +762,7 @@ export class OwnedArtistController {
   constructor(@Inject(API_CONTEXT) private readonly context: ApiContext) {}
 
   @Patch(":id")
+  @ApiJsonBody(ownedArtist)
   update(
     @Req() request: FastifyRequest,
     @Param("id") raw: string,

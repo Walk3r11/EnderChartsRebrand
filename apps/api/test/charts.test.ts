@@ -32,6 +32,8 @@ describe("published chart API contracts", () => {
         date: "2025-02-02",
         id: "published-revision",
         status: "corrected",
+        methodologyVersion: 4,
+        reason: "private-correction-review",
         publishedAt: "2025-02-05T00:00:00.000Z",
         coverage: {
           recordings: {
@@ -75,6 +77,10 @@ describe("published chart API contracts", () => {
       10,
     );
     expect(result.status).toBe("corrected");
+    expect(result.methodologyVersion).toBe(4);
+    expect(result.correctionReason).toBe(
+      "The edition was recalculated after a change to its chart inputs.",
+    );
     expect(result.items[0]?.streams.combined).toBe("9007199254740993");
     expect(result.items[0]?.lifetime.spotify).toBe("9007199254740998");
     expect(result.coverage.recordings).toEqual({ expected: 1, verified: 1 });
