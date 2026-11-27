@@ -283,6 +283,110 @@ test("atomic release registration preserves attribution and deduplicates platfor
   );
 });
 
+test("guest catalogue associations expose visible records and approved fields", async () => {
+  const artist = await request("POST", "/artists", {
+    status: 201,
+    body: {
+      slug: `${prefix}-public-credit`,
+      displayName: `${prefix} Public Credit`,
+      artworkRef: "fictional-placeholder",
+      profiles: [
+        {
+          platform: "spotify",
+          url: `https://open.spotify.com/artist/${prefix.slice(-8)}?si=private#notes`,
+        },
+      ],
+      publish: true,
+    },
+  });
+  const draftArtist = await request("POST", "/artists", {
+    status: 201,
+    body: {
+      slug: `${prefix}-draft-credit`,
+      displayName: `${prefix} Draft Credit`,
+    },
+  });
+  const draftTrack = await request("POST", "/tracks", {
+    status: 201,
+    body: {
+      slug: `${prefix}-draft-song`,
+      title: `${prefix} Draft Song`,
+      artistIds: [artist.id],
+    },
+  });
+  const released = await request("POST", "/releases/register", {
+    status: 201,
+    body: {
+      slug: `${prefix}-public-release`,
+      title: `${prefix} Public Release`,
+      kind: "EP",
+      newFamily: {
+        slug: `${prefix}-public-family`,
+        title: `${prefix} Public Family`,
+        publish: true,
+      },
+      artistIds: [artist.id],
+      releaseDate: "2025-01-01",
+      spotifyUrl: `https://open.spotify.com/album/${prefix.slice(-8)}?si=private#notes`,
+      artworkRef: "fictional-placeholder",
+      publish: true,
+      tracks: ["One", "Two"].map((name, position) => ({
+        disc: 1,
+        position: position + 1,
+        newTrack: {
+          slug: `${prefix}-public-${name.toLowerCase()}`,
+          title: `${prefix} Public ${name}`,
+          publish: true,
+        },
+      })),
+    },
+  });
+  async function guest(path, status = 200) {
+    const result = await fixture.request("GET", "/api/v1" + path);
+    assert.equal(result.statusCode, status, result.body);
+    assert.match(result.headers["cache-control"], /no-store/);
+    return result.json();
+  }
+  const profile = await guest(`/artists/${artist.id}`);
+  assert.equal(profile.artworkRef, "fictional-placeholder");
+  assert.deepEqual(profile.profiles, [
+    {
+      platform: "spotify",
+      url: `https://open.spotify.com/artist/${prefix.slice(-8)}`,
+    },
+  ]);
+  const first = await guest(`/artists/${artist.id}/tracks?limit=1`);
+  assert.equal(first.nextOffset, 1);
+  const second = await guest(
+    `/artists/${artist.id}/tracks?offset=${first.nextOffset}&limit=1`,
+  );
+  assert.equal(second.nextOffset, null);
+  assert.deepEqual(
+    [first.items[0].title, second.items[0].title],
+    [`${prefix} Public One`, `${prefix} Public Two`],
+  );
+  assert.deepEqual(Object.keys(first.items[0]).sort(), ["id", "slug", "title"]);
+  await guest(`/artists/${artist.id}/tracks?limit=51`, 400);
+  await guest(`/artists/${draftArtist.id}/tracks`, 404);
+  await guest(`/tracks/${draftTrack.id}/releases`, 404);
+  const song = await guest(`/tracks/${first.items[0].id}`);
+  assert.equal(song.artists[0].id, artist.id);
+  const associations = await guest(`/tracks/${first.items[0].id}/releases`);
+  assert.deepEqual(
+    associations.items.map(({ id }) => id),
+    [released.id],
+  );
+  const release = await guest(`/releases/${released.id}`);
+  assert.equal(release.artworkRef, "fictional-placeholder");
+  assert.deepEqual(release.platformLinks, [
+    {
+      platform: "SPOTIFY",
+      url: `https://open.spotify.com/album/${prefix.slice(-8)}`,
+    },
+  ]);
+  assert.deepEqual((await guest(`/search?q=${prefix}+Draft`)).tracks.items, []);
+});
+
 test("a failed complete release leaves no partial family or inline track", async () => {
   const slug = `${prefix}-rollback`;
   const body = {

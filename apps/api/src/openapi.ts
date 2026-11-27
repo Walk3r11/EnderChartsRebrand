@@ -39,6 +39,14 @@ export function ApiCachedResponse(value: z.ZodType) {
   );
 }
 
+export function ApiPublicResponse(value: z.ZodType) {
+  return ApiResponse({
+    status: 200,
+    description: "Published catalogue data",
+    schema: schema(value),
+  });
+}
+
 export function ApiOffsetPage() {
   return applyDecorators(
     ApiQuery({

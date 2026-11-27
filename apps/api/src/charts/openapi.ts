@@ -79,6 +79,7 @@ export const chartRequests = {
 const publication = {
   editionId: uuid,
   date: day,
+  revision: z.number().int().positive(),
   methodologyVersion: z.number().int(),
   correctionReason: z.string().nullable(),
 };
@@ -107,11 +108,20 @@ const totals = z.strictObject({
   expected: optionalInteger,
   verified: optionalInteger,
 });
+const publicSubject = z.strictObject({
+  id: uuid,
+  type: z.enum(["track", "release-family"]),
+  slug: z.string(),
+  title: z.string(),
+  release: z.strictObject({ id: uuid, slug: z.string() }).nullable(),
+});
 const edition = z.strictObject({
   ...publication,
   chart,
   status: publishedStatus,
   publishedAt: timestamp,
+  previousDate: day.nullable(),
+  nextDate: day.nullable(),
   coverage: z.strictObject({
     recordings: totals,
     tracks: totals,
@@ -120,11 +130,15 @@ const edition = z.strictObject({
   items: z.array(
     z.strictObject({
       rank: z.number().int(),
-      subject: z.strictObject({
-        id: uuid,
-        type: z.enum(["track", "release-family"]),
-        slug: z.string(),
-        title: z.string(),
+      subject: publicSubject.extend({
+        artists: z.array(
+          z.strictObject({
+            id: uuid,
+            slug: z.string(),
+            displayName: z.string(),
+            role: z.string(),
+          }),
+        ),
       }),
       ...ranks,
     }),
@@ -157,24 +171,54 @@ const streamHistory = historyBase.extend({
     }),
   ),
 });
-export const chartResponses = { edition, archive, rankHistory, streamHistory };
-
-const pageLimit = {
-  name: "limit",
-  required: false,
-  schema: { type: "integer", minimum: 1, maximum: 100, default: 30 },
-} as const;
-
-export function ApiChartPage(field: "afterRank" | "before") {
-  return applyDecorators(
-    ApiQuery(pageLimit),
-    ApiQuery({
-      name: field,
-      required: false,
-      schema:
-        field === "afterRank"
-          ? { type: "integer", minimum: 0, maximum: 200, default: 0 }
-          : { type: "string", format: "date" },
+const combinedHistory = z.strictObject({
+  streams: streamHistory,
+  ranks: rankHistory,
+});
+const artistAppearances = z.strictObject({
+  artistId: uuid,
+  chart,
+  items: z.array(
+    z.strictObject({
+      editionId: uuid,
+      date: day,
+      status: publishedStatus,
+      entries: z.array(
+        z.strictObject({ rank: z.number().int(), subject: publicSubject }),
+      ),
     }),
+  ),
+  nextBefore: day.nullable(),
+});
+export const chartResponses = {
+  edition,
+  archive,
+  rankHistory,
+  streamHistory,
+  combinedHistory,
+  artistAppearances,
+};
+
+export function ApiChartPage(
+  field: "afterRank" | "before" | readonly ["streamsBefore", "ranksBefore"],
+  bounds = { default: 30, maximum: 100 },
+) {
+  const fields = typeof field === "string" ? [field] : field;
+  return applyDecorators(
+    ApiQuery({
+      name: "limit",
+      required: false,
+      schema: { type: "integer", minimum: 1, ...bounds },
+    }),
+    ...fields.map((name) =>
+      ApiQuery({
+        name,
+        required: false,
+        schema:
+          name === "afterRank"
+            ? { type: "integer", minimum: 0, maximum: 200, default: 0 }
+            : { type: "string", format: "date" },
+      }),
+    ),
   );
 }

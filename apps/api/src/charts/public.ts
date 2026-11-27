@@ -1,5 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
-import type { DatabaseClient } from "@endercharts/database";
+import { Prisma, type DatabaseClient } from "@endercharts/database";
 
 import {
   coverageTotals,
@@ -11,16 +11,49 @@ import {
 type Dataset = "authorized" | "fixture";
 type PublishedStatus = "finalized" | "corrected";
 
+// All public projections use the same visibility gate and transaction clock.
+const publishedHead = Prisma.sql`
+  pub.status IN ('finalized', 'corrected')
+  AND NOT EXISTS (
+    SELECT 1 FROM chart_entries entry
+    LEFT JOIN tracks track ON track.id = entry.track_id
+    LEFT JOIN release_families family ON family.id = entry.release_family_id
+    WHERE entry.edition_id = head.edition_id AND (
+      (entry.track_id IS NOT NULL AND (
+        track.published_at IS NULL OR track.published_at > transaction_timestamp() OR track.archived_at IS NOT NULL
+      ))
+      OR (entry.release_family_id IS NOT NULL AND (
+        family.published_at IS NULL OR family.published_at > transaction_timestamp() OR family.archived_at IS NOT NULL
+      ))
+    )
+  )
+`;
+
+// Prefer a standard edition available by the chart date, then the earliest dated
+// alternative. The rank and streams still belong to the family.
+const representativeRelease = Prisma.sql`
+  SELECT r.id, r.slug
+  FROM releases r
+  WHERE r.family_id = family.id AND r.kind IN ('album', 'ep')
+    AND r.release_date <= period.chart_date
+    AND r.published_at <= transaction_timestamp() AND r.archived_at IS NULL
+  ORDER BY (r.edition = 'standard') DESC, r.release_date, r.id
+  LIMIT 1
+`;
+
 interface PublicationRow {
   id: string;
   date: string;
   status: PublishedStatus;
+  revision: number;
   methodologyVersion: number;
 }
 
 interface EditionRow extends PublicationRow {
   chart: ChartKey;
   publishedAt: string;
+  previousDate: string | null;
+  nextDate: string | null;
   coverage: unknown;
   entries: {
     rank: number;
@@ -29,13 +62,25 @@ interface EditionRow extends PublicationRow {
       type: "track" | "release-family";
       slug: string;
       title: string;
+      artists: {
+        id: string;
+        slug: string;
+        displayName: string;
+        role: string;
+      }[];
+      release: { id: string; slug: string } | null;
     };
     metrics: unknown;
   }[];
 }
 
-function publicationDetails({ methodologyVersion, status }: PublicationRow) {
+function publicationDetails({
+  revision,
+  methodologyVersion,
+  status,
+}: PublicationRow) {
   return {
+    revision,
     methodologyVersion,
     correctionReason:
       status === "corrected"
@@ -54,10 +99,10 @@ export async function publicEdition(
   limit: number,
 ) {
   const [edition] = await db.$queryRaw<EditionRow[]>`
-    WITH approved AS (
-      SELECT pub.edition_id AS id, pub.status,
+    WITH visible_heads AS NOT MATERIALIZED (
+      SELECT pub.edition_id AS id, pub.status, e.revision,
         to_char(pub.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "publishedAt",
-        c.key AS chart, to_char(period.chart_date, 'YYYY-MM-DD') AS date, e.coverage,
+        c.key AS chart, period.chart_date, e.coverage,
         methodology.version AS "methodologyVersion"
       FROM chart_publication_heads head
       JOIN chart_definitions c ON c.id = head.chart_definition_id
@@ -66,26 +111,26 @@ export async function publicEdition(
       JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
         AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
       JOIN chart_editions e ON e.id = head.edition_id
-      WHERE c.key = ${chart} AND pub.status IN ('finalized', 'corrected')
+      WHERE c.key = ${chart} AND ${publishedHead}
         AND starts_with(current_database(), 'endercharts_fixture_') = ${dataset === "fixture"}
-        AND (${date}::date IS NULL OR period.chart_date = ${date}::date)
-        AND NOT EXISTS (
-          SELECT 1 FROM chart_entries k
-          LEFT JOIN tracks t ON t.id = k.track_id
-          LEFT JOIN release_families r ON r.id = k.release_family_id
-          WHERE k.edition_id = e.id AND (
-            (k.track_id IS NOT NULL AND (
-              t.published_at IS NULL OR t.published_at > statement_timestamp() OR t.archived_at IS NOT NULL
-            ))
-            OR (k.release_family_id IS NOT NULL AND (
-              r.published_at IS NULL OR r.published_at > statement_timestamp() OR r.archived_at IS NOT NULL
-            ))
-          )
-        )
-      ORDER BY period.chart_date DESC
+    ), approved AS (
+      SELECT * FROM visible_heads
+      WHERE (${date}::date IS NULL OR chart_date = ${date}::date)
+      ORDER BY chart_date DESC
       LIMIT 1
     )
-    SELECT approved.*, coalesce((
+    SELECT period.*, to_char(period.chart_date, 'YYYY-MM-DD') AS date,
+      (
+        SELECT to_char(chart_date, 'YYYY-MM-DD') FROM visible_heads
+        WHERE chart_date < period.chart_date
+        ORDER BY chart_date DESC LIMIT 1
+      ) AS "previousDate",
+      (
+        SELECT to_char(chart_date, 'YYYY-MM-DD') FROM visible_heads
+        WHERE chart_date > period.chart_date
+        ORDER BY chart_date LIMIT 1
+      ) AS "nextDate",
+      coalesce((
       SELECT jsonb_agg(page.body ORDER BY page.rank)
       FROM (
         SELECT entry.rank, jsonb_build_object(
@@ -94,19 +139,46 @@ export async function publicEdition(
             'id', coalesce(track.id, family.id),
             'type', CASE WHEN track.id IS NOT NULL THEN 'track' ELSE 'release-family' END,
             'slug', coalesce(track.slug, family.slug),
-            'title', coalesce(track.title, family.title)
+            'title', coalesce(track.title, family.title),
+            'artists', coalesce(artists.credits, '[]'::jsonb),
+            'release', CASE WHEN release.id IS NOT NULL THEN
+              jsonb_build_object('id', release.id, 'slug', release.slug)
+            END
           ),
           'metrics', entry.metrics
         ) AS body
-        FROM chart_entries entry
+        FROM (
+          SELECT rank, track_id, release_family_id, metrics
+          FROM chart_entries
+          WHERE edition_id = period.id AND rank > ${after}
+          ORDER BY rank
+          LIMIT ${limit + 1}
+        ) entry
         LEFT JOIN tracks track ON track.id = entry.track_id
         LEFT JOIN release_families family ON family.id = entry.release_family_id
-        WHERE entry.edition_id = approved.id AND entry.rank > ${after}
-        ORDER BY entry.rank
-        LIMIT ${limit + 1}
+        LEFT JOIN LATERAL (
+          ${representativeRelease}
+        ) release ON true
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object(
+            'id', credit.id, 'slug', credit.slug, 'displayName', credit.display_name, 'role', credit.role
+          ) ORDER BY credit.position) AS credits
+          FROM (
+            SELECT a.id, a.slug, a.display_name, c.position, c.role
+            FROM (
+              SELECT artist_id, position, role FROM track_artist_credits WHERE track_id = track.id
+              UNION ALL
+              SELECT artist_id, position, role FROM release_artist_credits WHERE release_id = release.id
+            ) c
+            JOIN artists a ON a.id = c.artist_id
+            WHERE a.published_at <= transaction_timestamp() AND a.archived_at IS NULL
+            ORDER BY c.position
+            LIMIT 32
+          ) credit
+        ) artists ON true
       ) page
     ), '[]'::jsonb) AS entries
-    FROM approved
+    FROM approved period
   `;
   if (!edition) throw new NotFoundException("Published edition not found.");
   const items = edition.entries
@@ -123,6 +195,8 @@ export async function publicEdition(
     status: edition.status,
     ...publicationDetails(edition),
     publishedAt: edition.publishedAt,
+    previousDate: edition.previousDate,
+    nextDate: edition.nextDate,
     coverage: coverageTotals(edition.coverage),
     items,
     nextAfterRank:
@@ -138,7 +212,7 @@ export async function publicArchive(
   limit: number,
 ) {
   const rows = await db.$queryRaw<PublicationRow[]>`
-    SELECT head.edition_id AS id, to_char(period.chart_date, 'YYYY-MM-DD') AS date, pub.status,
+    SELECT head.edition_id AS id, to_char(period.chart_date, 'YYYY-MM-DD') AS date, pub.status, e.revision,
       methodology.version AS "methodologyVersion"
     FROM chart_publication_heads head
     JOIN chart_definitions c ON c.id = head.chart_definition_id
@@ -146,22 +220,10 @@ export async function publicArchive(
     JOIN methodology_versions methodology ON methodology.id = period.methodology_version_id
     JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
       AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
-    WHERE c.key = ${chart} AND pub.status IN ('finalized', 'corrected')
+    JOIN chart_editions e ON e.id = head.edition_id
+    WHERE c.key = ${chart} AND ${publishedHead}
       AND starts_with(current_database(), 'endercharts_fixture_') = ${dataset === "fixture"}
       AND (${before}::date IS NULL OR period.chart_date < ${before}::date)
-      AND NOT EXISTS (
-        SELECT 1 FROM chart_entries k
-        LEFT JOIN tracks t ON t.id = k.track_id
-        LEFT JOIN release_families r ON r.id = k.release_family_id
-        WHERE k.edition_id = head.edition_id AND (
-          (k.track_id IS NOT NULL AND (
-            t.published_at IS NULL OR t.published_at > statement_timestamp() OR t.archived_at IS NOT NULL
-          ))
-          OR (k.release_family_id IS NOT NULL AND (
-            r.published_at IS NULL OR r.published_at > statement_timestamp() OR r.archived_at IS NOT NULL
-          ))
-        )
-      )
     ORDER BY period.chart_date DESC
     LIMIT ${limit + 1}
   `;
@@ -181,40 +243,41 @@ interface HistoryRow extends PublicationRow {
   metrics: unknown;
   rank: number | null;
 }
-type HistoryKind = "track-streams" | "track-ranks" | "release-streams";
+type HistoryKind =
+  "track-streams" | "track-ranks" | "release-streams" | "release-ranks";
 
 /**
  * Feed all historical results from one chart per subject type, using the
  * edition's frozen metric basis for tracks that did not obtain a rank.
  */
 export async function publicSubjectHistory(
-  db: DatabaseClient,
+  db: Pick<DatabaseClient, "$queryRaw">,
   dataset: Dataset,
   kind: HistoryKind,
   subjectId: string,
   before: string | null,
   limit: number,
 ) {
-  const release = kind === "release-streams";
+  const release = kind === "release-streams" || kind === "release-ranks";
   const chart = release ? "ender-200" : "ender-hot-100";
   const metricsKey = release ? "releases" : "tracks";
-  const ranks = kind === "track-ranks";
+  const ranks = kind === "track-ranks" || kind === "release-ranks";
   const [result] = await db.$queryRaw<{ entries: HistoryRow[] }[]>`
     WITH subject AS (
       SELECT r.family_id AS id
       FROM releases r JOIN release_families f ON f.id = r.family_id
       WHERE ${release} AND r.id = ${subjectId}::uuid AND r.kind IN ('album', 'ep')
-        AND r.published_at <= statement_timestamp() AND r.archived_at IS NULL
-        AND f.published_at <= statement_timestamp() AND f.archived_at IS NULL
+        AND r.published_at <= transaction_timestamp() AND r.archived_at IS NULL
+        AND f.published_at <= transaction_timestamp() AND f.archived_at IS NULL
       UNION ALL
       SELECT t.id FROM tracks t
       WHERE NOT ${release} AND t.id = ${subjectId}::uuid
-        AND t.published_at <= statement_timestamp() AND t.archived_at IS NULL
+        AND t.published_at <= transaction_timestamp() AND t.archived_at IS NULL
     )
     SELECT coalesce((
       SELECT jsonb_agg(to_jsonb(page) ORDER BY page.date DESC)
       FROM (
-        SELECT head.edition_id AS id, to_char(p.chart_date, 'YYYY-MM-DD') AS date, pub.status, entry.rank,
+        SELECT head.edition_id AS id, to_char(p.chart_date, 'YYYY-MM-DD') AS date, pub.status, e.revision, entry.rank,
           methodology.version AS "methodologyVersion",
           CASE WHEN ${ranks} THEN entry.metrics ELSE streams.metrics END AS metrics
         FROM chart_publication_heads head
@@ -225,29 +288,20 @@ export async function publicSubjectHistory(
         JOIN methodology_versions methodology ON methodology.id = p.methodology_version_id
         JOIN chart_editions e ON e.id = head.edition_id
         LEFT JOIN chart_entries entry
-          ON ${ranks} AND entry.edition_id = head.edition_id AND entry.track_id = subject.id
+          ON ${ranks} AND entry.edition_id = head.edition_id
+          AND (
+            (${release} AND entry.release_family_id = subject.id)
+            OR (NOT ${release} AND entry.track_id = subject.id)
+          )
         LEFT JOIN LATERAL (
           SELECT pair.value -> 1 AS metrics
           FROM jsonb_array_elements(coalesce(e.metric_basis -> 'dailyMetrics' -> ${metricsKey}::text, '[]'::jsonb)) pair(value)
           WHERE NOT ${ranks} AND pair.value ->> 0 = subject.id::text
           LIMIT 1
         ) streams ON true
-        WHERE c.key = ${chart} AND pub.status IN ('finalized', 'corrected')
+        WHERE c.key = ${chart} AND ${publishedHead}
           AND (${before}::date IS NULL OR p.chart_date < ${before}::date)
           AND ((${ranks} AND entry.rank IS NOT NULL) OR (NOT ${ranks} AND streams.metrics IS NOT NULL))
-          AND NOT EXISTS (
-            SELECT 1 FROM chart_entries k
-            LEFT JOIN tracks t ON t.id = k.track_id
-            LEFT JOIN release_families r ON r.id = k.release_family_id
-            WHERE k.edition_id = head.edition_id AND (
-              (k.track_id IS NOT NULL AND (
-                t.published_at IS NULL OR t.published_at > statement_timestamp() OR t.archived_at IS NOT NULL
-              ))
-              OR (k.release_family_id IS NOT NULL AND (
-                r.published_at IS NULL OR r.published_at > statement_timestamp() OR r.archived_at IS NOT NULL
-              ))
-            )
-          )
         ORDER BY p.chart_date DESC
         LIMIT ${limit + 1}
       ) page
@@ -272,5 +326,130 @@ export async function publicSubjectHistory(
     chart,
     items,
     nextBefore: rows.length > limit ? (rows[limit - 1]?.date ?? null) : null,
+  };
+}
+
+export function publicCombinedHistory(
+  db: DatabaseClient,
+  dataset: Dataset,
+  subject: "track" | "release",
+  subjectId: string,
+  streamsBefore: string | null,
+  ranksBefore: string | null,
+  limit: number,
+) {
+  // Both projections must see the same heads if a correction commits mid-read.
+  return db.$transaction(
+    async (snapshot) => {
+      const streams = await publicSubjectHistory(
+        snapshot,
+        dataset,
+        `${subject}-streams`,
+        subjectId,
+        streamsBefore,
+        limit,
+      );
+      const ranks = await publicSubjectHistory(
+        snapshot,
+        dataset,
+        `${subject}-ranks`,
+        subjectId,
+        ranksBefore,
+        limit,
+      );
+      return { streams, ranks };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+  );
+}
+
+interface ArtistAppearance {
+  editionId: string;
+  date: string;
+  status: PublishedStatus;
+  entries: {
+    rank: number;
+    subject: {
+      id: string;
+      type: "track" | "release-family";
+      slug: string;
+      title: string;
+      release: { id: string; slug: string } | null;
+    };
+  }[];
+}
+
+/** The artist index groups existing chart positions and retains the chart's ranks. */
+export async function publicArtistAppearances(
+  db: DatabaseClient,
+  dataset: Dataset,
+  artistId: string,
+  chart: ChartKey,
+  before: string | null,
+  limit: number,
+) {
+  const [result] = await db.$queryRaw<{ items: ArtistAppearance[] }[]>`
+    WITH public_artist AS (
+      SELECT id
+      FROM artists
+      WHERE id = ${artistId}::uuid
+        AND published_at <= transaction_timestamp() AND archived_at IS NULL
+        AND starts_with(current_database(), 'endercharts_fixture_') = ${dataset === "fixture"}
+    )
+    SELECT coalesce((
+      SELECT jsonb_agg(to_jsonb(page) ORDER BY page.date DESC)
+      FROM (
+        SELECT head.edition_id AS "editionId", to_char(period.chart_date, 'YYYY-MM-DD') AS date,
+          pub.status, matches.entries
+        FROM chart_publication_heads head
+        JOIN chart_definitions c ON c.id = head.chart_definition_id
+        JOIN tracking_periods period ON period.id = head.period_id
+        JOIN chart_publications pub ON pub.chart_definition_id = head.chart_definition_id
+          AND pub.period_id = head.period_id AND pub.edition_id = head.edition_id
+        JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object(
+            'rank', entry.rank,
+            'subject', jsonb_build_object(
+              'id', coalesce(track.id, family.id),
+              'type', CASE WHEN track.id IS NOT NULL THEN 'track' ELSE 'release-family' END,
+              'slug', coalesce(track.slug, family.slug),
+              'title', coalesce(track.title, family.title),
+              'release', CASE WHEN release.id IS NOT NULL THEN
+                jsonb_build_object('id', release.id, 'slug', release.slug)
+              END
+            )
+          ) ORDER BY entry.rank) AS entries
+          FROM chart_entries entry
+          LEFT JOIN tracks track ON track.id = entry.track_id
+          LEFT JOIN release_families family ON family.id = entry.release_family_id
+          LEFT JOIN LATERAL (
+            ${representativeRelease}
+          ) release ON true
+          WHERE entry.edition_id = head.edition_id AND (
+            EXISTS (
+              SELECT 1 FROM track_artist_credits credit
+              WHERE credit.track_id = track.id AND credit.artist_id = public_artist.id
+            ) OR EXISTS (
+              SELECT 1 FROM release_artist_credits credit
+              WHERE credit.release_id = release.id AND credit.artist_id = public_artist.id
+            )
+          )
+        ) matches ON matches.entries IS NOT NULL
+        WHERE c.key = ${chart} AND ${publishedHead}
+          AND (${before}::date IS NULL OR period.chart_date < ${before}::date)
+        ORDER BY period.chart_date DESC
+        LIMIT ${limit + 1}
+      ) page
+    ), '[]'::jsonb) AS items
+    FROM public_artist
+  `;
+  if (!result) throw new NotFoundException("Published artist not found.");
+  const items = result.items.slice(0, limit);
+  return {
+    artistId,
+    chart,
+    items,
+    nextBefore:
+      result.items.length > limit ? (items.at(-1)?.date ?? null) : null,
   };
 }

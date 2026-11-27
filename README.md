@@ -127,4 +127,19 @@ printf '%s' "$operator_password" | BOOTSTRAP_ADMIN_EMAIL=operator@endercharts.te
 unset operator_password
 ```
 
-The admin navigation leads through Artists, Releases, Songs, Manual observation, CSV imports, Charts and Anomalies. For a new roster, register a tracking day in Charts, register a release and its tracks, associate recordings with an effective date, and select a baseline. Download the observation CSV template for adjacent days. Confirm the dry-run, generate each chart, review its exact edition ID and approve it. Published editions are available from the existing chart API. An authorized operator can then replace a selected observation with an audited decision and review the affected chart revisions before approving the correction. The seeded January 16 example shows how incomplete coverage blocks publication. [API contract](docs/API.md#phase-5-administration)
+The administration overview links to Catalogue, Streaming data, Charts & review and Access. Each section has its own related pages. For a new roster, register a tracking day in Charts, register a release and its tracks, associate recordings with an effective date, and select a baseline. Download the observation CSV template for adjacent days. Confirm the dry-run, generate each chart, review its exact edition ID and approve it. Published editions are available from the existing chart API. An authorized operator can then replace a selected observation with an audited decision and review the affected chart revisions before approving the correction. The seeded January 16 example shows how incomplete coverage blocks publication. [API contract](docs/API.md#phase-5-administration)
+
+## Public publication and native macOS preview
+
+The public site serves both chart editions, an archive, artist and release directories through search, song and release histories, and the approved methodology. The native preview uses a fictional dataset with 12 published dates per chart, a corrected January 15 edition, and gaps on January 7 and 8. A banner identifies fixture pages.
+
+For a new preview, create an empty loopback database named `endercharts_fixture_public_*`. Use the separate migration and restricted runtime logins and environment format described above. Set `WEB_PORT=3060`, `API_PORT=3061`, `WORKER_HEALTH_PORT=3062` and `AUTH_PUBLIC_ORIGIN=http://127.0.0.1:3060`. Assign a distinct `QUEUE_PREFIX` in the owner-only, ignored `.endercharts/phase6/preview.env`. Preserve the existing administration database and ports.
+
+```sh
+pnpm build
+node --env-file=.endercharts/phase6/preview.env scripts/run-local.mjs pnpm db:deploy
+node --env-file=.endercharts/phase6/preview.env scripts/run-local.mjs pnpm public:seed
+pnpm public:preview
+```
+
+For an existing fixture, start directly with `pnpm public:preview`. Open the [homepage](http://127.0.0.1:3060/), [chart archive](http://127.0.0.1:3060/archive), [corrected chart](http://127.0.0.1:3060/charts/ender-hot-100/2026-01-15) or [catalogue search](http://127.0.0.1:3060/search). Verify all five service health endpoints with `node --env-file=.endercharts/phase6/preview.env scripts/smoke.mjs`. Control-C in the preview terminal stops its web, API and worker processes. The database and Redis services keep their data. See [Phase 6 verification](docs/TESTING.md#phase-6-publication-and-history-acceptance).

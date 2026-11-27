@@ -8,13 +8,17 @@
     "dev": "NEXT_TRACE_SPAN_THRESHOLD_MS=9007199254740991 next dev --hostname 127.0.0.1",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test": "node --test test/*.test.mjs",
+    "test:public": "playwright test --config playwright.public.config.ts"
   },
   "dependencies": {
     "@endercharts/ui": "workspace:*",
     "next": "16.4.6",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
+    "react-dom": "19.2.9",
+    "react-is": "19.2.9",
+    "recharts": "3.11.2"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

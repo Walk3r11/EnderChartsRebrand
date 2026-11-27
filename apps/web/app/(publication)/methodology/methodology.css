@@ -1,0 +1,86 @@
+.ec-method {
+  max-width: 67rem;
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 5vw, 4rem);
+}
+.ec-method > header {
+  padding-bottom: 1.4rem;
+  border-bottom: 1px solid var(--ec-line);
+  margin-bottom: clamp(1rem, 3vw, 2rem);
+}
+.ec-method h1 {
+  font-family: var(--ec-display);
+  font-size: clamp(2.2rem, 8vw, 5.5rem);
+  font-weight: 900;
+  letter-spacing: -0.07em;
+  line-height: 1;
+}
+.ec-method header p {
+  max-width: 52ch;
+  margin-top: 0.8rem;
+  color: var(--ec-muted);
+  font-size: clamp(1rem, 2vw, 1.3rem);
+}
+.ec-method-layout {
+  display: grid;
+  gap: clamp(1rem, 5vw, 4rem);
+  grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+}
+.ec-method nav a {
+  display: block;
+  color: var(--ec-accent);
+  width: fit-content;
+  padding-block: 0.38rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.ec-method-copy {
+  max-width: 68ch;
+  line-height: 1.65;
+}
+.ec-method-copy section {
+  scroll-margin-top: 5rem;
+  padding-block: 0.55rem 1.45rem;
+  border-bottom: 1px solid var(--ec-line);
+}
+.ec-method-copy section + section {
+  padding-top: 1.45rem;
+}
+.ec-method-copy h2 {
+  font-family: var(--ec-display);
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  line-height: 1.18;
+}
+.ec-method-copy :is(p, ol) {
+  margin-top: 0.7rem;
+}
+.ec-method-copy ol {
+  list-style: decimal;
+  padding-left: 1.35rem;
+}
+.ec-method-copy li + li {
+  margin-top: 0.26rem;
+}
+.ec-method-return {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.ec-method-return a {
+  color: var(--ec-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+@media (max-width: 42rem) {
+  .ec-method-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ec-method nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.9rem;
+  }
+}

@@ -32,6 +32,9 @@ describe("published chart API contracts", () => {
         date: "2025-02-02",
         id: "published-revision",
         status: "corrected",
+        revision: 2,
+        previousDate: "2025-01-30",
+        nextDate: null,
         methodologyVersion: 4,
         reason: "private-correction-review",
         publishedAt: "2025-02-05T00:00:00.000Z",
@@ -51,6 +54,15 @@ describe("published chart API contracts", () => {
               type: "track",
               slug: "fictional-track",
               title: "Fictional track",
+              artists: [
+                {
+                  id: "public-artist",
+                  slug: "fictional-artist",
+                  displayName: "Fictional Artist",
+                  role: "primary",
+                },
+              ],
+              release: null,
             },
             metrics: {
               spotify: "9007199254740993",
@@ -77,6 +89,13 @@ describe("published chart API contracts", () => {
       10,
     );
     expect(result.status).toBe("corrected");
+    expect(result.revision).toBe(2);
+    expect(result.previousDate).toBe("2025-01-30");
+    expect(result.nextDate).toBeNull();
+    expect(result.items[0]?.subject.artists[0]?.displayName).toBe(
+      "Fictional Artist",
+    );
+    expect(result.items[0]?.subject.release).toBeNull();
     expect(result.methodologyVersion).toBe(4);
     expect(result.correctionReason).toBe(
       "The edition was recalculated after a change to its chart inputs.",

@@ -251,11 +251,15 @@ test("private user metadata, catalog and role mutations enforce grants, resource
   const publicArtist = await request("GET", "/api/v1/artists/" + ownArtist.id);
   assert.equal(publicArtist.statusCode, 200, publicArtist.body);
   assert.deepEqual(Object.keys(publicArtist.json()).sort(), [
+    "artworkRef",
     "biography",
     "displayName",
     "id",
+    "profiles",
     "slug",
   ]);
+  assert.equal(publicArtist.json().artworkRef, null);
+  assert.deepEqual(publicArtist.json().profiles, []);
   assert.equal(
     (
       await request("PATCH", artistRoute(ownArtist.id), {

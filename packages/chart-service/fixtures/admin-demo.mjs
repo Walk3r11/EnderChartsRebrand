@@ -14,11 +14,14 @@ import {
 import { requireFixtureDatabase } from "./scenario.mjs";
 
 const url = new URL(process.env.DIRECT_DATABASE_URL ?? "");
+const publicDemo = process.argv.includes("--public");
 if (
   !["local", "test"].includes(process.env.APP_ENV ?? "") ||
   !["postgres:", "postgresql:"].includes(url.protocol) ||
   !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-  !/^\/endercharts_fixture_[a-z0-9_]+$/.test(url.pathname)
+  !/^\/endercharts_fixture_[a-z0-9_]+$/.test(url.pathname) ||
+  (publicDemo &&
+    !/^\/endercharts_fixture_public_[a-z0-9_]+$/.test(url.pathname))
 )
   throw new Error(
     "Use a local disposable endercharts_fixture_* migration URL.",
@@ -212,6 +215,13 @@ try {
                     431);
             recording.count += BigInt(growth);
           }
+          if (
+            publicDemo &&
+            index === 6 &&
+            recording.track === 0 &&
+            recording.indexOnTrack === 0
+          )
+            continue;
           const { id, slotId } = await appendObservationInTransaction(tx, {
             recordingId: recording.id,
             boundaryId: day.closingBoundaryId,
@@ -241,14 +251,84 @@ try {
   }
 
   const service = new ChartService(createPostgresChartStore(db, "fixture"));
+  const hiddenDays = new Set(publicDemo ? [dayText(6), dayText(7)] : []);
+  const latestEditions = new Map();
   for (const day of dates.slice(1, 15)) {
     for (const chart of chartKeys) {
       const edition = await service.generate(chart, day.date);
+      if (hiddenDays.has(day.date)) {
+        assert.notEqual(edition.state, "finalizable");
+        continue;
+      }
       await service.publish(chart, day.date, edition.id, {
         actor,
         reason: "Verified fictional demonstration edition.",
         requestKey: `phase5-demo:${chart}:${day.date}`,
         expectedEditionId: null,
+      });
+      latestEditions.set(chart, edition.id);
+    }
+  }
+
+  if (publicDemo) {
+    const day = dates[14];
+    const recording = recordings[0];
+    const observedAt = new Date(day.closingAt.valueOf() + 300_000);
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(524530003::bigint)`;
+      const slot = await tx.snapshotSlot.findUniqueOrThrow({
+        where: {
+          recordingId_boundaryId: {
+            recordingId: recording.id,
+            boundaryId: day.closingBoundaryId,
+          },
+        },
+        include: { decisions: { orderBy: { sequence: "desc" }, take: 1 } },
+      });
+      const correction = await appendObservationInTransaction(tx, {
+        recordingId: recording.id,
+        boundaryId: day.closingBoundaryId,
+        source: "fixture",
+        sourceKey: "phase6-public:large-correction",
+        count: recording.count + 9_007_199_254_740_997n,
+        seriesKey: "fictional-v1",
+        observedAt,
+        effectiveAt: observedAt,
+        timeBasis: "observed",
+        validationStatus: "valid",
+        actor,
+        evidenceRef: "fictional-public-correction",
+        authorizationId: null,
+      });
+      await selectObservationInTransaction(tx, {
+        slotId: correction.slotId,
+        observationId: correction.id,
+        expectedDecisionId: slot.decisions[0].id,
+        actor,
+        reason: "Reviewed corrected fictional count.",
+      });
+      await tx.artist.create({
+        data: {
+          slug: "private-draft-fixture",
+          displayName: "Private Draft Fixture",
+        },
+      });
+    });
+    for (const chart of chartKeys) {
+      const expectedEditionId = latestEditions.get(chart);
+      assert.ok(expectedEditionId);
+      const review = await service.previewCorrection(
+        chart,
+        day.date,
+        expectedEditionId,
+      );
+      assert.ok(review.previewDigest);
+      await service.correct(chart, day.date, {
+        actor,
+        reason: "Apply the reviewed fictional correction.",
+        requestKey: `phase6-demo:${chart}:${day.date}`,
+        expectedEditionId,
+        expectedPreviewDigest: review.previewDigest,
       });
     }
   }
@@ -279,7 +359,10 @@ try {
       releases: albums,
       recordings: recordings.length,
       observationDays: 15,
-      publishedDatesPerChart: 14,
+      publishedDatesPerChart: 14 - hiddenDays.size,
+      ...(publicDemo
+        ? { correctedDate: dayText(14), unpublishedDates: [...hiddenDays] }
+        : {}),
       incompleteExample: missingDay.date,
     }),
   );

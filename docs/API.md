@@ -6,18 +6,23 @@ The Next.js application forwards same-origin requests under `/api/auth/` and `/a
 
 | GET path | Result |
 | --- | --- |
-| `/api/v1/charts/:chart/latest` and `/api/v1/charts/:chart/:date` | Authoritative edition ID, chart key and date, publication time, status, coverage counts and ranked entries. Rank statistics and stream metrics use a public allowlist. |
+| `/api/v1/charts/:chart/latest` and `/api/v1/charts/:chart/:date` | Authoritative edition ID and revision, local chart date, previous and next published dates, publication time, status, coverage and ranked entries with published credits. Rank statistics and stream metrics use a public allowlist. |
 | `/api/v1/charts/:chart/archive` | Published dates and their authoritative revision, newest first. |
 | `/api/v1/tracks/:id` | Track ID, title, slug, approved artist credits and active public recording links. The API removes URL query strings and fragments and excludes SoundCloud private share paths. |
 | `/api/v1/tracks/:id/streaming-history` | Calculated track history from authoritative chart editions. |
 | `/api/v1/tracks/:id/chart-performance` | The track's published Hot 100 appearances and rank statistics. |
-| `/api/v1/artists/:id` and `/api/v1/artists/:id/discography` | Public artist profile and paginated releases credited to the artist. |
+| `/api/v1/tracks/:id/releases` | Paginated published release associations for a published song. |
+| `/api/v1/artists/:id`, `/api/v1/artists/:id/tracks` and `/api/v1/artists/:id/discography` | Public artist profile, credited published songs and credited published releases. |
+| `/api/v1/artists/:id/chart-appearances` | Credited song or release ranks grouped by published chart date. |
 | `/api/v1/releases/:id` | Album, EP or single metadata, credited public artists and public track listing. |
-| `/api/v1/releases/:id/streaming-history` | Calculated history for the release's canonical family. |
+| `/api/v1/releases/:id/streaming-history` and `/api/v1/releases/:id/chart-performance` | Calculated stream history and Ender 200 ranks for the album or EP's canonical family. |
+| `/api/v1/tracks/:id/history` and `/api/v1/releases/:id/history` | Streaming and rank history pages from the same committed publication state. |
 | `/api/v1/release-families/:id` | Family metadata and paginated public releases. |
 | `/api/v1/search?q=...` | Bounded artist, track and release results as separate groups. |
 
 Chart keys are `ender-hot-100` and `ender-200`. Dates use `YYYY-MM-DD`. Subject IDs are UUIDs. Chart editions accept `afterRank` (exclusive, 0–200) and `limit` (1–100, default 30). Archives and published histories accept `before` (exclusive date) and `limit`. Use `nextBefore` for the next request. Catalogue pages use `offset` (0–9999), `limit` (1–50, default 20), and return `items` and nullable `nextOffset` for each result group or page.
+
+Song and album/EP history pairs return `streams` and `ranks` using the corresponding single-history response schemas. Set separate exclusive cursors with `streamsBefore` and `ranksBefore`. The shared `limit` applies independently to both pages. Artist appearances require a chart key and use an exclusive `before` date, with a default of 10 and a maximum of 20 published dates. A missing or non-public subject returns 404. Artist profiles and recording and release links return approved public platform URLs with tracking query parameters and fragments removed.
 
 All stream counts are JSON decimal strings or `null`. Zero is `"0"` and an unavailable value is `null`. Public editions show `finalized` or `corrected` through the current authoritative head. Edition, archive and history rows include the approved `methodologyVersion` and a nullable `correctionReason`. The correction reason is a standard notice that the edition was recalculated after its inputs changed. Operator audit notes stay private. Drafts, provisional candidates, pending observations, source evidence, administrative remarks, user data and audit events are private. If an edition contains a withdrawn or unapproved ranked subject, the public API withdraws the entire edition to preserve its rank context and confidentiality. Old records remain in the immutable ledger.
 

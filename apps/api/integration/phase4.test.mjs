@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
+import { publicCombinedHistory } from "../dist/charts/public.js";
 import { openApiFixture, openDatabase } from "./fixture.mjs";
 
 const ownerUrl = process.env.DATABASE_PHASE4_CHART_TEST_URL;
@@ -44,6 +45,29 @@ test(
       return (await send(method, path, status, options)).json();
     }
 
+    const { paths } = await json("GET", "/api/v1/openapi.json", 200);
+    for (const subject of ["tracks", "releases"]) {
+      const endpoint = paths[`/api/v1/${subject}/{id}/history`].get;
+      const queries = endpoint.parameters.filter(
+        ({ in: location }) => location === "query",
+      );
+      assert.deepEqual(queries.map(({ name }) => name).sort(), [
+        "limit",
+        "ranksBefore",
+        "streamsBefore",
+      ]);
+      assert.ok(queries.every(({ required }) => required === false));
+      const success = endpoint.responses["200"];
+      assert.ok(success.headers.ETag);
+      assert.deepEqual(
+        Object.keys(
+          success.content["application/json"].schema.properties,
+        ).sort(),
+        ["ranks", "streams"],
+      );
+      assert.ok(endpoint.responses["304"]);
+    }
+
     await send("GET", publicChart(hot, today), 404);
     await send("POST", adminChart(hot, "generate"), 401, {
       body: { date: today },
@@ -70,10 +94,19 @@ test(
       displayName: `Fictional River ${suffix}`,
       publish: true,
     });
+    const privateArtist = await operatorWrite(`${catalog}/artists`, {
+      slug: `fictional-unpublished-${suffix}`,
+      displayName: "Fictional Unpublished Name",
+    });
+    const featured = await operatorWrite(`${catalog}/artists`, {
+      slug: `fictional-featured-${suffix}`,
+      displayName: "Fictional Featured Artist",
+      publish: true,
+    });
     const first = await operatorWrite(`${catalog}/tracks`, {
       slug: `fictional-first-${suffix}`,
       title: "Fictional Riverside",
-      artistIds: [artist.id],
+      artistIds: [artist.id, privateArtist.id, featured.id],
       publish: true,
     });
     const second = await operatorWrite(`${catalog}/tracks`, {
@@ -82,6 +115,7 @@ test(
       artistIds: [artist.id],
     });
     await send("GET", `/api/v1/tracks/${second.id}`, 404);
+    await send("GET", `/api/v1/tracks/${second.id}/history`, 404);
     await send("POST", `${catalog}/tracks`, 400, {
       cookie: operator.cookie,
       body: {
@@ -101,12 +135,31 @@ test(
       familyId: family.id,
       kind: "EP",
       releaseDate: baseline,
-      artistIds: [artist.id],
+      artistIds: [artist.id, privateArtist.id],
       tracks: [
         { trackId: first.id, disc: 1, position: 1 },
         { trackId: second.id, disc: 1, position: 2 },
       ],
       publish: true,
+    });
+
+    const deluxe = await operatorWrite(`${catalog}/releases`, {
+      slug: `fictional-deluxe-${suffix}`,
+      title: "Fictional River EP (Deluxe)",
+      familyId: family.id,
+      kind: "EP",
+      edition: "DELUXE",
+      releaseDate: "2025-01-31",
+      artistIds: [featured.id],
+      publish: true,
+    });
+    const privateRelease = await operatorWrite(`${catalog}/releases`, {
+      slug: `fictional-unlisted-${suffix}`,
+      title: "Fictional Unpublished EP",
+      familyId: family.id,
+      kind: "EP",
+      releaseDate: "2025-01-31",
+      artistIds: [privateArtist.id],
     });
 
     const chart = await database.chartDefinition.findUniqueOrThrow({
@@ -251,6 +304,22 @@ test(
       { status: "valid", observations: "2" },
     ]);
 
+    const baselineDraft = await operatorWrite(adminChart(hot, "generate"), {
+      date: baseline,
+    });
+    assert.deepEqual(baselineDraft.items, []);
+    await operatorWrite(
+      adminChart(hot, "publish"),
+      {
+        date: baseline,
+        editionId: baselineDraft.editionId,
+        requestKey: `fictional-publish-baseline-${suffix}`,
+        reason: "Fictional baseline edition",
+      },
+      "POST",
+      200,
+    );
+
     const draft = await operatorWrite(adminChart(hot, "generate"), {
       date: today,
     });
@@ -306,7 +375,18 @@ test(
     const guest = await send("GET", `${latest}?limit=1`, 200);
     assert.match(guest.headers["cache-control"], /public/);
     assert.equal(guest.json().methodologyVersion, methodology.version);
+    assert.equal(guest.json().revision, 1);
+    assert.equal(guest.json().previousDate, baseline);
+    assert.equal(guest.json().nextDate, null);
     assert.equal(guest.json().correctionReason, null);
+    assert.deepEqual(guest.json().items[0].subject.artists, [
+      { ...artist, role: "primary" },
+      { ...featured, role: "featured" },
+    ]);
+    assert.equal(guest.json().items[0].subject.release, null);
+    const firstDay = await json("GET", publicChart(hot, baseline), 200);
+    assert.equal(firstDay.previousDate, null);
+    assert.equal(firstDay.nextDate, today);
     assert.equal(guest.json().items[0].streams.combined, "107");
     assert.equal(guest.json().items[0].lifetime.combined, "9007199254741100");
     assert.equal(guest.json().nextAfterRank, 1);
@@ -331,6 +411,52 @@ test(
       200,
     );
     assert.equal(rankings.items[0].rank, 1);
+    const combinedTrackPath = `/api/v1/tracks/${first.id}/history`;
+    const combinedTrack = await send("GET", combinedTrackPath, 200);
+    assert.match(combinedTrack.headers["cache-control"], /public/);
+    assert.equal(typeof combinedTrack.headers.etag, "string");
+    assert.deepEqual(combinedTrack.json(), {
+      streams: history,
+      ranks: rankings,
+    });
+    assert.equal(
+      combinedTrack.json().streams.items[0].lifetime.combined,
+      "9007199254741100",
+    );
+    const unchangedHistory = await send("GET", combinedTrackPath, 304, {
+      headers: { "if-none-match": combinedTrack.headers.etag },
+    });
+    assert.equal(unchangedHistory.body, "");
+    const firstHistoryPage = await json(
+      "GET",
+      `${combinedTrackPath}?limit=1`,
+      200,
+    );
+    assert.equal(firstHistoryPage.streams.nextBefore, today);
+    assert.equal(firstHistoryPage.ranks.nextBefore, null);
+    const olderStreams = await json(
+      "GET",
+      `${combinedTrackPath}?limit=1&streamsBefore=${firstHistoryPage.streams.nextBefore}`,
+      200,
+    );
+    assert.equal(olderStreams.streams.items[0].date, baseline);
+    assert.equal(olderStreams.streams.items[0].status, "baseline");
+    assert.equal(olderStreams.streams.nextBefore, null);
+    assert.deepEqual(olderStreams.ranks, firstHistoryPage.ranks);
+    const olderRanks = await json(
+      "GET",
+      `${combinedTrackPath}?limit=1&ranksBefore=${today}`,
+      200,
+    );
+    assert.deepEqual(olderRanks.streams, firstHistoryPage.streams);
+    assert.deepEqual(olderRanks.ranks.items, []);
+    await send("GET", `${combinedTrackPath}?streamsBefore=2025-02-29`, 400);
+    await send(
+      "GET",
+      `${combinedTrackPath}?ranksBefore=2025-02-02T00:00:00Z`,
+      400,
+    );
+    await send("GET", `${combinedTrackPath}?limit=101`, 400);
     const archive = await json("GET", publicChart(hot, "archive"), 200);
     assert.equal(archive.items[0].editionId, draft.editionId);
 
@@ -349,12 +475,84 @@ test(
     );
     const album = await json("GET", publicChart(albums, "latest"), 200);
     assert.equal(album.items[0].subject.id, family.id);
+    assert.deepEqual(album.items[0].subject.release, {
+      id: release.id,
+      slug: release.slug,
+    });
+    assert.deepEqual(album.items[0].subject.artists, [
+      { ...artist, role: "primary" },
+    ]);
+    const albumRank = await json(
+      "GET",
+      `/api/v1/releases/${release.id}/chart-performance?limit=1`,
+      200,
+    );
+    assert.equal(albumRank.chart, albums);
+    assert.equal(albumRank.items[0].editionId, album.editionId);
+    assert.equal(albumRank.items[0].revision, album.revision);
+    assert.equal(albumRank.items[0].rank, 1);
+    assert.equal(albumRank.items[0].streams.combined, "183");
+    assert.equal(albumRank.nextBefore, null);
+    const appearances = (id, chart) =>
+      `/api/v1/artists/${id}/chart-appearances?chart=${chart}`;
+    const trackAppearances = await json(
+      "GET",
+      appearances(artist.id, hot),
+      200,
+    );
+    assert.equal(trackAppearances.items[0].date, today);
+    assert.deepEqual(
+      trackAppearances.items[0].entries.map(({ subject }) => subject.id),
+      [first.id, second.id],
+    );
+    const albumAppearances = await json(
+      "GET",
+      appearances(artist.id, albums),
+      200,
+    );
+    assert.deepEqual(albumAppearances.items[0].entries[0].subject.release, {
+      id: release.id,
+      slug: release.slug,
+    });
+    await send("GET", appearances(privateArtist.id, hot), 404);
+    await send("GET", appearances(artist.id, "private-chart"), 400);
+    await send("GET", appearances(artist.id, hot) + "&limit=21", 400);
+    await send(
+      "GET",
+      `/api/v1/releases/${privateRelease.id}/chart-performance`,
+      404,
+    );
     const releaseHistory = await json(
       "GET",
       `/api/v1/releases/${release.id}/streaming-history`,
       200,
     );
     assert.equal(releaseHistory.items[0].streams.combined, "183");
+    const combinedReleasePath = `/api/v1/releases/${release.id}/history`;
+    const combinedRelease = await send(
+      "GET",
+      `${combinedReleasePath}?limit=1`,
+      200,
+    );
+    assert.deepEqual(combinedRelease.json(), {
+      streams: releaseHistory,
+      ranks: albumRank,
+    });
+    assert.equal(
+      combinedRelease.json().streams.items[0].streams.combined,
+      "183",
+    );
+    await send("GET", `${combinedReleasePath}?limit=1`, 304, {
+      headers: { "if-none-match": combinedRelease.headers.etag },
+    });
+    const olderAlbum = await json(
+      "GET",
+      `${combinedReleasePath}?streamsBefore=${today}`,
+      200,
+    );
+    assert.deepEqual(olderAlbum.streams.items, []);
+    assert.deepEqual(olderAlbum.ranks, albumRank);
+    await send("GET", `/api/v1/releases/${privateRelease.id}/history`, 404);
     const releaseView = await json(
       "GET",
       `/api/v1/releases/${release.id}`,
@@ -426,12 +624,33 @@ test(
       cookie: administrator.cookie,
       body: correction,
     });
-    const corrected = await operatorWrite(
-      adminChart(hot, "correct"),
-      correction,
-      "POST",
-      200,
+    const reader = openDatabase(runtimeUrl);
+    t.after(() => reader.$disconnect());
+    let corrected;
+    const readerWithConcurrentCorrection = reader.$extends({
+      query: {
+        async $queryRaw({ args, query }) {
+          const result = await query(args);
+          corrected ??= await operatorWrite(
+            adminChart(hot, "correct"),
+            correction,
+            "POST",
+            200,
+          );
+          return result;
+        },
+      },
+    });
+    const duringCorrection = await publicCombinedHistory(
+      readerWithConcurrentCorrection,
+      "authorized",
+      "track",
+      first.id,
+      null,
+      null,
+      30,
     );
+    assert.deepEqual(duringCorrection, combinedTrack.json());
     assert.equal(corrected.editions[0].status, "corrected");
     assert.notEqual(corrected.editions[0].editionId, draft.editionId);
     const refreshed = await send("GET", `${latest}?limit=1`, 200, {
@@ -440,6 +659,7 @@ test(
     assert.notEqual(refreshed.headers.etag, guest.headers.etag);
     assert.equal(refreshed.json().items[0].streams.combined, "157");
     assert.equal(refreshed.json().status, "corrected");
+    assert.ok(refreshed.json().revision > guest.json().revision);
     const publicCorrectionReason =
       "The edition was recalculated after a change to its chart inputs.";
     assert.equal(refreshed.json().methodologyVersion, methodology.version);
@@ -458,6 +678,19 @@ test(
     assert.equal(
       correctedHistory.items[0].correctionReason,
       publicCorrectionReason,
+    );
+    const refreshedHistory = await send("GET", combinedTrackPath, 200, {
+      headers: { "if-none-match": combinedTrack.headers.etag },
+    });
+    assert.notEqual(refreshedHistory.headers.etag, combinedTrack.headers.etag);
+    assert.deepEqual(refreshedHistory.json().streams, correctedHistory);
+    assert.equal(
+      refreshedHistory.json().ranks.items[0].editionId,
+      correctedHistory.items[0].editionId,
+    );
+    assert.equal(
+      refreshedHistory.json().ranks.items[0].streams.combined,
+      "157",
     );
     const correctedArchive = await json(
       "GET",
@@ -487,14 +720,81 @@ test(
     assert.equal(publication.actor, operator.id);
     assert.equal(publication.reason, correction.reason);
 
+    await observe(
+      firstRecording,
+      incompleteDate,
+      "9007199254741200",
+      "first-later",
+    );
+    await observe(secondRecording, incompleteDate, "176", "second-later");
+    const laterDraft = await operatorWrite(adminChart(hot, "generate"), {
+      date: incompleteDate,
+    });
+    assert.deepEqual(
+      laterDraft.items.map(({ subjectId }) => subjectId),
+      [first.id],
+    );
+    await operatorWrite(
+      adminChart(hot, "publish"),
+      {
+        ...publish,
+        date: incompleteDate,
+        editionId: laterDraft.editionId,
+        requestKey: `fictional-publish-later-${suffix}`,
+      },
+      "POST",
+      200,
+    );
+    assert.equal(
+      (await json("GET", publicChart(hot, baseline), 200)).nextDate,
+      today,
+    );
+    assert.equal(
+      (await json("GET", publicChart(hot, "latest"), 200)).previousDate,
+      today,
+    );
+
+    const appearancePage = await json(
+      "GET",
+      appearances(artist.id, hot) + "&limit=1",
+      200,
+    );
+    assert.equal(appearancePage.items[0].date, incompleteDate);
+    assert.equal(appearancePage.nextBefore, incompleteDate);
+    const appearanceNext = await json(
+      "GET",
+      appearances(artist.id, hot) +
+        "&limit=1&before=" +
+        appearancePage.nextBefore,
+      200,
+    );
+    assert.equal(appearanceNext.items[0].date, today);
+    assert.equal(appearanceNext.nextBefore, null);
+
     await operatorWrite(
       `${catalog}/tracks/${second.id}`,
       { archive: true },
       "PATCH",
     );
-    await send("GET", `${latest}?limit=1`, 404, {
+    const later = await json("GET", `${latest}?limit=1`, 200, {
       headers: { "if-none-match": refreshed.headers.etag },
     });
+    assert.equal(later.date, incompleteDate);
+    assert.equal(later.previousDate, baseline);
+    assert.equal(later.nextDate, null);
+    const survivingAppearances = await json(
+      "GET",
+      appearances(artist.id, hot),
+      200,
+    );
+    assert.deepEqual(
+      survivingAppearances.items.map(({ date }) => date),
+      [incompleteDate],
+    );
+    assert.equal(
+      (await json("GET", publicChart(hot, baseline), 200)).nextDate,
+      incompleteDate,
+    );
     await send("GET", publicChart(hot, today), 404);
     await send("GET", `/api/v1/tracks/${second.id}/streaming-history`, 404);
     const hiddenArchive = await json("GET", publicChart(hot, "archive"), 200);
@@ -506,5 +806,44 @@ test(
       await operatorWrite(adminChart(hot, "correct"), correction, "POST", 200),
       corrected,
     );
+
+    await operatorWrite(
+      `${catalog}/releases/${release.id}`,
+      { archive: true },
+      "PATCH",
+    );
+    const fallback = await json("GET", publicChart(albums, "latest"), 200);
+    assert.deepEqual(fallback.items[0].subject.release, {
+      id: deluxe.id,
+      slug: deluxe.slug,
+    });
+    assert.deepEqual(fallback.items[0].subject.artists, [
+      { ...featured, role: "primary" },
+    ]);
+    assert.deepEqual(
+      (await json("GET", appearances(artist.id, albums), 200)).items,
+      [],
+    );
+    const featuredAlbums = await json(
+      "GET",
+      appearances(featured.id, albums),
+      200,
+    );
+    assert.equal(
+      featuredAlbums.items[0].entries[0].subject.release.id,
+      deluxe.id,
+    );
+    await send("GET", `/api/v1/releases/${release.id}/chart-performance`, 404);
+    await send("GET", combinedReleasePath, 404, {
+      headers: { "if-none-match": combinedRelease.headers.etag },
+    });
+    await operatorWrite(
+      `${catalog}/releases/${deluxe.id}`,
+      { archive: true },
+      "PATCH",
+    );
+    const familyOnly = await json("GET", publicChart(albums, "latest"), 200);
+    assert.equal(familyOnly.items[0].subject.release, null);
+    assert.deepEqual(familyOnly.items[0].subject.artists, []);
   },
 );

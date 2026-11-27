@@ -14,7 +14,9 @@ test("introduces both charts and their publication state", async ({ page }) => {
   await expect(
     main.getByRole("heading", { name: "Ender 200", level: 2 }),
   ).toBeVisible();
-  await expect(main.getByText("No charts published yet.")).toBeVisible();
+  await expect(
+    main.getByRole("link", { name: "View Ender Hot 100" }),
+  ).toBeVisible();
   const fitsViewport = await page.evaluate(
     () =>
       document.documentElement.scrollWidth <=

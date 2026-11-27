@@ -1,6 +1,8 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "./generated/prisma/client.js";
 
+export { Prisma } from "./generated/prisma/client.js";
+
 export interface DatabaseOptions {
   url: string;
   maxConnections: number;

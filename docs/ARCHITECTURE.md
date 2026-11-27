@@ -46,6 +46,14 @@ The dependency-free `@endercharts/chart-engine` calculates daily metrics, covera
 
 Generation freezes evidence and history in deterministic candidate digests. Publication recomputes the candidate, verifies stored evidence and gains, and compares the expected public head. Corrections replay the authoritative suffix of one chart and switch all replacement heads in one transaction. A correction shared by both chart definitions requires a command for each affected chart. PostgreSQL appends an outbox row with each committed publication. Dispatch belongs to a later integration phase.
 
+## Public publication rendering
+
+Next.js renders public pages from the versioned REST API. The server-only public transport sends credential-free requests to the configured internal origin, rejects redirects and uses no-store fetches. A bounded in-process map holds public representations with their ETags. Each read contacts the origin, and only a 304 response authorizes reuse. API outages surface an unavailable state. Public navigation avoids prefetching edition aliases. Rank pagination pins the edition ID and asks the reader to restart if a correction changes it.
+
+Song and album/EP streaming and chart-history pages share one PostgreSQL repeatable-read snapshot. Correction commits can replace or remove a rank while a reader is browsing. The grouped history response keeps both projections at the same publication state and has one ETag. Individual history endpoints remain available.
+
+Recharts receives bounded numeric coordinates derived with BigInt. Tooltips and keyboard-accessible tables use the original decimal strings, and nulls break the graph line. Cumulative gains and lifetime source counters are distinct. Public pages display verified gains, with lifetime presentation dependent on explicit display rights. The artwork component accepts the approved fictional marker and otherwise renders a labelled placeholder. Durable outbox dispatch, edge-cache invalidation and artwork storage remain later integrations.
+
 ## Collection, generation and publication
 
 1. Resolve chart-day boundaries and the effective catalog. Persist collection intents for specific recordings and provider/date. Dispatch outbox rows after commit. Scheduled and manual collection share the same dedupe policy.

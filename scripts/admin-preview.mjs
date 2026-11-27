@@ -76,5 +76,5 @@ start("web", `${webRoot}/server.js`, {
   NODE_ENV: "production",
 });
 console.log(
-  `Administration preview available at ${origin}/admin after startup.`,
+  `Fictional preview available at ${origin}/ after startup. Administration is at ${origin}/admin.`,
 );

@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–4 and authorized Phase 5. The canonical checkout is available at `~/Desktop/EnderCharts`. Phase 6 requires separate owner approval. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 is implemented and awaits owner acceptance. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -10,14 +10,14 @@ The owner approved Phases 1–4 and authorized Phase 5. The canonical checkout i
 | 2. Monorepo and database | Owner approved. Hosted CI pending. | Establish pnpm/Turbo, strict TypeScript, web/API/worker skeletons, Compose, isolated PostgreSQL/Redis, migration role, environment example and CI. Smoke-test major version matrix. | Frozen install, lint/types/build, bootstrap from empty DB and smoke tests pass locally and in CI |
 | 3. Engine and history | Owner approved. Hosted CI pending. | Build pure chart engine, PostgreSQL observation/acceptance models, metric and edition revisions, deterministic ties and replay | Unit tests for baseline, gaps, corrections, release attribution and history pass. PostgreSQL tests prove concurrent idempotency and atomic updates. |
 | 4. API and identity | Owner approved. Local and hosted verification passed. | Implement validated public/admin REST, schema/OpenAPI, Better Auth through Fastify, permission checks, secure sessions and operator invitation | Full auth/role matrix and end-to-end session tests pass through the web/API proxy. Select managed fallback if Better Auth gate fails. |
-| 5. Admin and manual intake | Implemented. See the Phase 5 verification record. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
-| 6. Public website and history | Pending 3–5 contracts and brand direction | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
+| 5. Admin and manual intake | Owner approved. Administration redesign verified locally. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
+| 6. Public website and history | Implemented and verified locally. Owner acceptance pending. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
 | 7. Streaming automation and jobs | Pending 3–5 and per-source rights | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
 | 8. Object storage and artwork | Pending 4; can overlap 6–7 with agreed asset interface | Build R2 adapter, quarantine intake, claims, optimized variants, CDN promotion, revoke and private downloads | Authenticated upload verifies bytes, type, size, quota, immutable promotion, ownership and expiry. Test real R2 semantics on approved staging before launch. |
 | 9. Security, load and readiness | Pending feature completion | Independent review of authorization, data integrity, provider metadata and operations. Run browser/accessibility, query analysis, representative load, failure recovery and restore drills. | Critical gates pass, remaining risks signed off and measured operating targets documented with evidence. |
 | 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
 
-First real chart publication requires a rights-cleared, representative coverage pilot for every chosen acquisition path, including manual-only, plus the release readiness and deployment approvals. Phase 6 verifies the public feature surfaces with staging data.
+First real chart publication requires a rights-cleared, representative coverage pilot for every chosen acquisition path, including manual-only, plus the release readiness and deployment approvals. Phase 6 verified the public feature surfaces with isolated fictional data.
 
 Beyond Phase 3, independent frontend and provider work can proceed against stable shared contracts. The controller coordinates migrations, lockfile edits and the order of integrating generated API schemas. See [test gates](docs/TESTING.md) and [contributor instructions](AGENTS.md).
 
@@ -165,4 +165,34 @@ The clean and upgraded PostgreSQL schemas match Prisma. The Phase 4-to-5 upgrade
 
 ### Phase 5 limits and next gate
 
-The CSV workflow accepts observation files. Catalogue registration uses validated forms and the atomic multi-track release workflow. Collection-job metrics become available with the Phase 7 collection system. Operator invitation delivery is limited to the protected local `.test` mailbox. Live rollout requires staff MFA, a production mail and recovery workflow, trusted HTTPS ingress and per-account throttling. Artwork uses the bundled fictional placeholder, with uploads and object storage scheduled for Phase 8. Representative release and lock-contention measurements remain launch gates. Phase 6 requires owner approval.
+The CSV workflow accepts observation files. Catalogue registration uses validated forms and the atomic multi-track release workflow. Collection-job metrics become available with the Phase 7 collection system. Operator invitation delivery is limited to the protected local `.test` mailbox. Live rollout requires staff MFA, a production mail and recovery workflow, trusted HTTPS ingress and per-account throttling. Artwork uses the bundled fictional placeholder, with uploads and object storage scheduled for Phase 8. Representative release and lock-contention measurements remain launch gates. The owner authorized Phase 6 and approved its editorial direction.
+
+The administration redesign in `25cd300` introduced an overview, the Catalogue, Streaming data, Charts & review and Access sections, and contextual workflow navigation. All three administration browser workflows passed again against the Phase 6 production build.
+
+## Phase 6 public website and history
+
+The public publication has a separate editorial layout with current chart leaders, complete ranked editions, a date archive, search, song, album/EP, release-family and artist pages, and the approved methodology. Ranking statistics and histories come from authoritative PostgreSQL publications. The public history API returns streaming and rank pages from one snapshot and supports both independent cursors and ETags. Public views use exact count tables, bounded Recharts projections, explicit gaps and labelled artwork placeholders. The chart methodology, database schema and protected admin write workflows remain as approved.
+
+| Contribution | Work |
+| --- | --- |
+| Frontend | Editorial layout, navigation, homepage, current and dated rankings, archive and responsive states. |
+| Backend | Published head and rank projections, edition adjacency and credits, public artist appearances, release performance, grouped history, OpenAPI and integration tests. |
+| Streaming and history | Public detail and catalogue search, exact source and cumulative gain tables, bounded plots, gap handling, artist summaries and browser-to-API reconciliation. |
+| Assurance | Independently reviewed public visibility, private evidence and authorization, ETags and correction consistency. Independently ran desktop and mobile keyboard and precision checks. |
+| Controller | Guest server transport, public metadata and associations, methodology page, fixture isolation, contract integration, regression tests and native verification. No Phase 6 migration was needed. |
+
+### Verification on 28 November 2026
+
+| Gate | Verified result |
+| --- | --- |
+| Workspace | Frozen installation, Prettier, ESLint, strict TypeScript, Prisma validation, all production builds and production dependency audit passed. The native Next.js production build used webpack. |
+| Tests | 59 Vitest and three history model tests, 18 API integrations, four database and 11 chart-service PostgreSQL results passed. The chart-service count includes its parent test. |
+| Browsers | Eight dedicated public desktop and mobile cases, four foundation desktop and mobile cases, and three administration Chromium cases passed. |
+| Independent assurance | Guest attempts could not reach draft charts, restricted admin operations or observation evidence. Search excluded private records. Exact counts and history controls passed keyboard checks. A real correction committed between two history reads proved that both projections use the same snapshot. The next guest read received the corrected edition with a new ETag. |
+| Native preview | Web, API and worker passed all five health endpoints and a real BullMQ smoke job. The isolated fictional fixture has 12 published dates per chart, gaps on January 7–8, a reviewed correction on January 15 and exact counts above the JavaScript safe integer limit. The administration preview remains available at port 3050. |
+
+[Public preview runbook](README.md#public-publication-and-native-macos-preview) · [Public contracts](docs/API.md#public-reads) · [Acceptance instructions](docs/TESTING.md#phase-6-publication-and-history-acceptance)
+
+### Phase 6 limits and approval gate
+
+Phase 6 uses fictional data and placeholder artwork. Verified gains are visible. Lifetime snapshot presentation requires confirmed display rights. Managed ingress, production access and recovery, load and restore drills, durable post-publication invalidation and licensed data remain launch dependencies. Phase 7 requires separate owner authorization.

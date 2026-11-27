@@ -93,3 +93,18 @@ Run `pnpm api:check` against the local Compose PostgreSQL service after a build.
 ## Phase 5 administration acceptance
 
 Run `RUN_ADMIN_BROWSER=1 pnpm api:check` after the production build and Chromium installation. The runner migrates separate disposable databases, sets runtime grants, runs the API integrations, and launches standalone Next.js and a real Fastify API for the browser workflow. The suite exercises protected routes, catalogue registration, manual baselines, CSV review and commit, both chart publications, public API reads, historical correction and responsive keyboard navigation. The fixture catalogue used for the native preview is separate from verification.
+
+## Phase 6 publication and history acceptance
+
+Run the workspace tests and Phase 5 browser acceptance after building. The web unit tests verify lossless values above JavaScript's safe integer limit, legitimate zero, unavailable platforms and discontinuous dates. The API integrations exercise public association and chart-history contracts using the restricted database login, including exact counts, authorization, cursor bounds and conditional requests after a real correction.
+
+Start the [native public preview](../README.md#public-publication-and-native-macos-preview). For complete browser coverage, start a second empty, migrated fixture on loopback ports 3070–3072 with its own database, auth origin and Redis namespace. Use an owner-only `.endercharts/phase6/empty.env` and launch it with `node --env-file=.endercharts/phase6/empty.env scripts/admin-preview.mjs`. Install Playwright Chromium and run:
+
+```sh
+pnpm --filter @endercharts/web exec playwright install chromium
+PUBLIC_TEST_ORIGIN=http://127.0.0.1:3060 \
+  PUBLIC_EMPTY_ORIGIN=http://127.0.0.1:3070 \
+  pnpm --filter @endercharts/web test:public
+```
+
+The separate configuration checks desktop and mobile against the production standalone web build, including chart pagination, current and corrected editions, missing dates, empty output, catalogue browsing, search, exact histories, keyboard focus and guest denial. Without the empty origin the two empty-state cases are skipped. Stop the empty preview after verification.

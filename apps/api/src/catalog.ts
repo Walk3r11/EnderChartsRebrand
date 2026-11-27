@@ -29,7 +29,7 @@ import {
   parse,
   slug,
 } from "./context.js";
-import { ApiJsonBody, ApiOffsetPage } from "./openapi.js";
+import { ApiJsonBody, ApiOffsetPage, ApiPublicResponse } from "./openapi.js";
 import {
   artistProfiles,
   artworkRef,
@@ -315,18 +315,112 @@ async function registerReleaseRecord(tx: ApiTransaction, input: ReleaseInput) {
   });
 }
 
+const artistProjection = z.object({
+  id,
+  slug: z.string(),
+  displayName: z.string(),
+});
+const trackProjection = z.object({ id, slug: z.string(), title: z.string() });
+const releaseProjection = trackProjection.extend({
+  familyId: id,
+  kind: z.enum(["ALBUM", "EP", "SINGLE"]),
+  edition: z.enum(["STANDARD", "DELUXE", "REISSUE", "OTHER"]),
+  releaseDate: date.nullable(),
+});
+const platformProjection = z.object({ platform: z.string(), url: z.url() });
+const offsetProjection = (item: z.ZodType) =>
+  z.object({ items: z.array(item), nextOffset: z.number().int().nullable() });
+
+function publicArtistProfiles(
+  profiles: { platform: string; url: string | null }[],
+) {
+  return profiles.flatMap(({ platform, url }) => {
+    const parsed = artistProfiles.safeParse([{ platform, url }]);
+    if (!parsed.success) return [];
+    try {
+      return normalizeProfiles(parsed.data).map((value) => ({
+        platform: value.platform,
+        url: value.url,
+      }));
+    } catch {
+      return [];
+    }
+  });
+}
+
+function publicReleaseLinks(
+  spotifyUrl: string | null,
+  soundcloudUrl: string | null,
+) {
+  return (["SPOTIFY", "SOUNDCLOUD"] as const).flatMap((platform) => {
+    try {
+      const url =
+        platform === "SPOTIFY"
+          ? normalizeReleaseLinks(spotifyUrl, undefined).spotifyUrl
+          : normalizeReleaseLinks(undefined, soundcloudUrl).soundcloudUrl;
+      return url ? [{ platform, url }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 @ApiTags("Public catalog")
 @Controller("api/v1")
 export class CatalogPublicController {
   constructor(@Inject(API_CONTEXT) private readonly context: ApiContext) {}
 
   @Get("artists/:id")
+  @ApiPublicResponse(
+    artistProjection.extend({
+      biography: z.string().nullable(),
+      artworkRef,
+      profiles: z.array(platformProjection),
+    }),
+  )
   async artist(@Param("id") raw: string) {
-    return found(
+    const { socialProfiles, ...artist } = found(
       await this.context.database.artist.findFirst({
         where: { id: parse(id, raw), ...visible },
-        select: { ...artistCard, biography: true },
+        select: {
+          ...artistCard,
+          biography: true,
+          artworkRef: true,
+          socialProfiles: {
+            orderBy: [{ platform: "asc" }, { id: "asc" }],
+            select: { platform: true, url: true },
+            take: 8,
+          },
+        },
       }),
+    );
+    return { ...artist, profiles: publicArtistProfiles(socialProfiles) };
+  }
+
+  @Get("artists/:id/tracks")
+  @ApiOffsetPage()
+  @ApiPublicResponse(offsetProjection(trackProjection))
+  async artistTracks(@Param("id") raw: string, @Query() query: unknown) {
+    const artistId = parse(id, raw);
+    const { limit = 20, offset = 0 } = parse(pageQuery, query);
+    return this.context.database.$transaction(
+      async (tx) => {
+        found(
+          await tx.artist.findFirst({
+            where: { id: artistId, ...visible },
+            select: { id: true },
+          }),
+        );
+        const tracks = await tx.track.findMany({
+          where: { ...visible, artistCredits: { some: { artistId } } },
+          select: trackCard,
+          orderBy: [{ title: "asc" }, { id: "asc" }],
+          skip: offset,
+          take: limit + 1,
+        });
+        return page(tracks, limit, offset);
+      },
+      { isolationLevel: "RepeatableRead" },
     );
   }
 
@@ -351,6 +445,14 @@ export class CatalogPublicController {
   }
 
   @Get("tracks/:id")
+  @ApiPublicResponse(
+    trackProjection.extend({
+      artists: z.array(artistProjection),
+      artworkRef,
+      releaseDate: date.nullable(),
+      platformLinks: z.array(platformProjection),
+    }),
+  )
   async track(@Param("id") raw: string) {
     const today = new Date(new Date().toISOString().slice(0, 10));
     const track = found(
@@ -358,6 +460,8 @@ export class CatalogPublicController {
         where: { id: parse(id, raw), ...visible },
         select: {
           ...trackCard,
+          releaseDate: true,
+          artworkRef: true,
           artistCredits: {
             where: { artist: visible },
             orderBy: { position: "asc" },
@@ -382,6 +486,8 @@ export class CatalogPublicController {
       id: track.id,
       slug: track.slug,
       title: track.title,
+      artworkRef: track.artworkRef,
+      releaseDate: track.releaseDate?.toISOString().slice(0, 10) ?? null,
       artists: track.artistCredits.map((item) => item.artist),
       platformLinks: track.recordingAssignments.flatMap(({ recording }) => {
         const url = publicTrackLink(recording.platform, recording.url);
@@ -390,13 +496,61 @@ export class CatalogPublicController {
     };
   }
 
+  @Get("tracks/:id/releases")
+  @ApiOffsetPage()
+  @ApiPublicResponse(offsetProjection(releaseProjection))
+  async trackReleases(@Param("id") raw: string, @Query() query: unknown) {
+    const trackId = parse(id, raw);
+    const { limit = 20, offset = 0 } = parse(pageQuery, query);
+    return this.context.database.$transaction(
+      async (tx) => {
+        found(
+          await tx.track.findFirst({
+            where: { id: trackId, ...visible },
+            select: { id: true },
+          }),
+        );
+        const releases = await tx.release.findMany({
+          where: {
+            ...visible,
+            family: visible,
+            trackListing: { some: { trackId } },
+          },
+          select: releaseCard,
+          orderBy: [{ releaseDate: "desc" }, { id: "asc" }],
+          skip: offset,
+          take: limit + 1,
+        });
+        return page(releases.map(releaseView), limit, offset);
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
+  }
+
   @Get("releases/:id")
+  @ApiPublicResponse(
+    releaseProjection.extend({
+      artists: z.array(artistProjection),
+      tracks: z.array(
+        z.object({
+          discNumber: z.number().int(),
+          trackNumber: z.number().int(),
+          track: trackProjection,
+        }),
+      ),
+      artworkRef,
+      platformLinks: z.array(platformProjection),
+    }),
+  )
   async release(@Param("id") raw: string) {
     const release = found(
       await this.context.database.release.findFirst({
         where: { id: parse(id, raw), ...visible, family: visible },
         select: {
           ...releaseCard,
+          artworkRef: true,
+          spotifyUrl: true,
+          soundcloudUrl: true,
           artistCredits: {
             where: { artist: visible },
             orderBy: { position: "asc" },
@@ -416,11 +570,18 @@ export class CatalogPublicController {
         },
       }),
     );
-    const { artistCredits, trackListing, ...identity } = release;
+    const {
+      artistCredits,
+      trackListing,
+      spotifyUrl,
+      soundcloudUrl,
+      ...identity
+    } = release;
     return {
       ...releaseView(identity),
       artists: artistCredits.map((item) => item.artist),
       tracks: trackListing,
+      platformLinks: publicReleaseLinks(spotifyUrl, soundcloudUrl),
     };
   }
 

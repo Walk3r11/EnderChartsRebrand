@@ -26,6 +26,8 @@
     "chart:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/chart-service test:integration",
     "chart:fixture": "node --env-file-if-exists=.env scripts/run-chart-fixture.mjs",
     "admin:preview": "node --env-file=.endercharts/phase5/preview.env scripts/admin-preview.mjs",
+    "public:seed": "node --env-file-if-exists=.env scripts/run-local.mjs node packages/chart-service/fixtures/admin-demo.mjs --public",
+    "public:preview": "node --env-file=.endercharts/phase6/preview.env scripts/admin-preview.mjs",
     "admin:seed": "node --env-file-if-exists=.env scripts/run-local.mjs node packages/chart-service/fixtures/admin-demo.mjs",
     "auth:bootstrap": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api auth:bootstrap",
     "api:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api test:integration",

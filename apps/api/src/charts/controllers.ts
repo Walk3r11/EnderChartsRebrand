@@ -46,6 +46,8 @@ import {
 } from "./contract.js";
 import {
   publicArchive,
+  publicArtistAppearances,
+  publicCombinedHistory,
   publicEdition,
   publicSubjectHistory,
 } from "./public.js";
@@ -54,8 +56,8 @@ import { ApiChartPage, chartRequests, chartResponses } from "./openapi.js";
 type WebRequest = Pick<FastifyRequest, "headers">;
 type WebReply = Pick<FastifyReply, "header" | "code">;
 
-function cursor(value: unknown): string | null {
-  return value === undefined ? null : dateValue(value, "before");
+function cursor(value: unknown, field = "before"): string | null {
+  return value === undefined ? null : dateValue(value, field);
 }
 
 function pageLimit(limit: unknown): number {
@@ -207,6 +209,102 @@ export class ChartHistoryController {
         pageLimit(limit),
       ),
     );
+  }
+  @Get("releases/:id/chart-performance")
+  @ApiChartPage("before")
+  @ApiCachedResponse(chartResponses.rankHistory)
+  async releaseRanks(
+    @Req() request: WebRequest,
+    @Res({ passthrough: true }) response: WebReply,
+    @Param("id") id: string,
+    @Query("before") before: unknown,
+    @Query("limit") limit: unknown,
+  ) {
+    return cachePublic(
+      request,
+      response,
+      await publicSubjectHistory(
+        this.api.database,
+        this.api.dataset,
+        "release-ranks",
+        uuid(id),
+        cursor(before),
+        pageLimit(limit),
+      ),
+    );
+  }
+
+  @Get("tracks/:id/history")
+  @ApiChartPage(["streamsBefore", "ranksBefore"])
+  @ApiCachedResponse(chartResponses.combinedHistory)
+  async trackHistory(
+    @Req() request: WebRequest,
+    @Res({ passthrough: true }) response: WebReply,
+    @Param("id") id: string,
+    @Query("streamsBefore") streamsBefore: unknown,
+    @Query("ranksBefore") ranksBefore: unknown,
+    @Query("limit") limit: unknown,
+  ) {
+    const dto = await publicCombinedHistory(
+      this.api.database,
+      this.api.dataset,
+      "track",
+      uuid(id),
+      cursor(streamsBefore, "streamsBefore"),
+      cursor(ranksBefore, "ranksBefore"),
+      pageLimit(limit),
+    );
+    return cachePublic(request, response, dto);
+  }
+
+  @Get("releases/:id/history")
+  @ApiChartPage(["streamsBefore", "ranksBefore"])
+  @ApiCachedResponse(chartResponses.combinedHistory)
+  async releaseHistory(
+    @Req() request: WebRequest,
+    @Res({ passthrough: true }) response: WebReply,
+    @Param("id") id: string,
+    @Query("streamsBefore") streamsBefore: unknown,
+    @Query("ranksBefore") ranksBefore: unknown,
+    @Query("limit") limit: unknown,
+  ) {
+    const dto = await publicCombinedHistory(
+      this.api.database,
+      this.api.dataset,
+      "release",
+      uuid(id),
+      cursor(streamsBefore, "streamsBefore"),
+      cursor(ranksBefore, "ranksBefore"),
+      pageLimit(limit),
+    );
+    return cachePublic(request, response, dto);
+  }
+
+  @Get("artists/:id/chart-appearances")
+  @ApiQuery({
+    name: "chart",
+    enum: ["ender-hot-100", "ender-200"],
+    required: true,
+  })
+  @ApiChartPage("before", { default: 10, maximum: 20 })
+  @ApiCachedResponse(chartResponses.artistAppearances)
+  async artistAppearances(
+    @Req() request: WebRequest,
+    @Res({ passthrough: true }) response: WebReply,
+    @Param("id") id: string,
+    @Query("chart") chart: unknown,
+    @Query("before") before: unknown,
+    @Query("limit") limit: unknown,
+  ) {
+    const dto = await publicArtistAppearances(
+      this.api.database,
+      this.api.dataset,
+      uuid(id),
+      chartKey(chart),
+      cursor(before),
+      boundedInt(limit, 10, 1, 20, "limit"),
+    );
+    return cachePublic(request, response, dto);
   }
 }
 
