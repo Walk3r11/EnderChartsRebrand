@@ -10,10 +10,13 @@ export default async function TracksPage({
   }>;
 }) {
   const query = await searchParams;
+  const initialId = catalogueQuery(query.id);
+  const artistId = catalogueQuery(query.artistId);
   return (
     <Tracks
-      initialId={catalogueQuery(query.id)}
-      artistId={catalogueQuery(query.artistId)}
+      key={`${initialId ?? ""}:${artistId ?? ""}`}
+      initialId={initialId}
+      artistId={artistId}
     />
   );
 }

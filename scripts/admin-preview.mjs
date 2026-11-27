@@ -27,11 +27,13 @@ if (
     "Configure loopback ports, a dedicated fixture database, and authenticated local Redis.",
   );
 
-const webRoot = "apps/web/.next/standalone/apps/web";
-await mkdir(`${webRoot}/.next`, { recursive: true });
-await cp("apps/web/.next/static", `${webRoot}/.next/static`, {
-  recursive: true,
-});
+const webRoot = env.PREVIEW_WEB_ROOT ?? "apps/web/.next/standalone/apps/web";
+if (!env.PREVIEW_WEB_ROOT) {
+  await mkdir(`${webRoot}/.next`, { recursive: true });
+  await cp("apps/web/.next/static", `${webRoot}/.next/static`, {
+    recursive: true,
+  });
+}
 
 const running = new Set();
 let closing = false;

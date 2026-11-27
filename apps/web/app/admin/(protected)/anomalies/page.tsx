@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useAdmin, useResource } from "../../_components/ui";
+import {
+  AdminTitle,
+  Notice,
+  Panel,
+  Status,
+  useAdmin,
+  useResource,
+} from "../../_components/ui";
 
 type Entry = {
   editionId: string;
@@ -23,82 +30,131 @@ export default function AnomaliesPage() {
       : null,
   );
   const items = queue.data?.items.filter(({ anomalies }) => anomalies?.length);
+
   return (
     <>
-      <header>
-        <h1>Anomaly review</h1>
-        <p>
-          Review affected dates from the latest candidate for each chart day.
-        </p>
-      </header>
+      <AdminTitle
+        title="Anomaly review"
+        description="Find validation issues that block a chart edition."
+      />
       {!can("anomalies.read") ? (
-        <p role="alert">You do not have permission to inspect anomalies.</p>
+        <Notice kind="error">
+          You do not have permission to inspect anomalies.
+        </Notice>
       ) : (
-        <section className="ops-panel">
-          <label>
-            Chart{" "}
-            <select
-              value={chart}
-              onChange={(event) => {
-                setChart(event.target.value as keyof typeof roots);
-                setBefore(null);
-              }}
-            >
-              {Object.entries(roots).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {queue.loading && <p role="status">Loading anomaly queue…</p>}
-          {queue.error && <p role="alert">{String(queue.error)}</p>}
-          {!queue.loading && !items?.length && (
-            <p>No blocking anomalies on this page.</p>
-          )}
-          {items?.map((item) => (
-            <section key={item.editionId}>
-              <h2>{item.date}</h2>
-              <ul>
-                {item.anomalies?.map(({ id, reasons }, index) => (
-                  <li key={`${id}-${index}`}>
-                    <code>{id}</code> · {reasons.join(", ")}
-                  </li>
+        <Panel className="ops-work-report">
+          <div className="ops-work-queue-toolbar">
+            <label className="ops-field">
+              <span>Chart</span>
+              <select
+                value={chart}
+                onChange={(event) => {
+                  setChart(event.target.value as keyof typeof roots);
+                  setBefore(null);
+                }}
+              >
+                {Object.entries(roots).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
                 ))}
-              </ul>
-              <div className="ops-actions">
-                <Link href={`/admin/intake?chartDate=${item.date}`}>
-                  Review evidence for {item.date}
-                </Link>
-                {can("charts.preview") && (
-                  <Link href={`/admin/charts/${chart}?date=${item.date}`}>
-                    Review chart for {item.date}
-                  </Link>
-                )}
-              </div>
-            </section>
-          ))}
-          <div className="ops-actions">
+              </select>
+            </label>
             {before && (
-              <button
-                className="ops-button-secondary"
-                type="button"
-                onClick={() => setBefore(null)}
-              >
-                Newest
-              </button>
-            )}
-            {queue.data?.nextBefore && (
-              <button
-                className="ops-button-secondary"
-                type="button"
-                onClick={() => setBefore(queue.data?.nextBefore ?? null)}
-              >
-                Older dates
-              </button>
+              <p className="ops-work-hint">
+                Chart dates before <time dateTime={before}>{before}</time>
+              </p>
             )}
           </div>
-        </section>
+          {queue.loading && (
+            <p className="ops-muted" role="status">
+              Loading anomaly queue…
+            </p>
+          )}
+          {queue.error && <Notice kind="error">{queue.error}</Notice>}
+          {!queue.loading && !queue.error && !items?.length && (
+            <div className="ops-work-placeholder">
+              <strong>No blocking anomalies on this page</strong>
+              <p>
+                Check another chart or browse older chart dates when available.
+              </p>
+            </div>
+          )}
+          {items?.length ? (
+            <ol
+              className="ops-work-queue"
+              aria-label="Chart dates with blocking anomalies"
+            >
+              {items.map((item) => (
+                <li key={item.editionId}>
+                  <details className="ops-work-disclosure">
+                    <summary className="ops-work-queue-date">
+                      <time dateTime={item.date}>{item.date}</time>
+                      <Status tone="warning">
+                        {item.anomalies?.length}{" "}
+                        {(item.anomalies?.length ?? 0) === 1
+                          ? "blocker"
+                          : "blockers"}
+                      </Status>
+                    </summary>
+                    <ul className="ops-work-small-list">
+                      {item.anomalies?.map(({ id, reasons }, index) => (
+                        <li key={`${id}-${index}`}>
+                          <strong>
+                            {reasons
+                              .map((reason) => reason.replace(/[_-]/g, " "))
+                              .join(", ")}
+                          </strong>
+                          <code>{id}</code>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="ops-actions ops-work-footer">
+                      {can("observations.read") && (
+                        <Link
+                          className="ops-button-secondary"
+                          href={`/admin/intake?chartDate=${item.date}`}
+                        >
+                          Review evidence for {item.date}
+                        </Link>
+                      )}
+                      {can("charts.preview") && (
+                        <Link
+                          className="ops-button-secondary"
+                          href={`/admin/charts/${chart}?date=${item.date}`}
+                        >
+                          Review chart for {item.date}
+                        </Link>
+                      )}
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          {(before || queue.data?.nextBefore) && (
+            <div className="ops-actions ops-work-footer">
+              {before && (
+                <button
+                  className="ops-button-secondary"
+                  type="button"
+                  onClick={() => setBefore(null)}
+                >
+                  Newest
+                </button>
+              )}
+              {queue.data?.nextBefore && (
+                <button
+                  className="ops-button-secondary"
+                  type="button"
+                  onClick={() => setBefore(queue.data?.nextBefore ?? null)}
+                >
+                  Older dates
+                </button>
+              )}
+            </div>
+          )}
+        </Panel>
       )}
     </>
   );

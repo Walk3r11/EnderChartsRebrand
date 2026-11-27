@@ -171,55 +171,61 @@ function AccountAccess({
           </p>
         )}
         {can("users.manage") && !own && (
-          <div className="ops-actions">
-            {!confirm ? (
-              <button
-                type="button"
-                className={
-                  account.disabledAt
-                    ? "ops-button-secondary"
-                    : "ops-button-danger"
-                }
-                disabled={mutation.pending}
-                onClick={() => setConfirm(true)}
-              >
-                {account.disabledAt ? "Enable account" : "Disable account"}
-              </button>
-            ) : (
-              <>
+          <section
+            className="catalogue-account-state"
+            aria-label="Account status management"
+          >
+            <h3>Account status</h3>
+            <div className="ops-actions">
+              {!confirm ? (
                 <button
                   type="button"
                   className={
-                    account.disabledAt ? "ops-button" : "ops-button-danger"
+                    account.disabledAt
+                      ? "ops-button-secondary"
+                      : "ops-button-danger"
                   }
                   disabled={mutation.pending}
-                  onClick={() => {
-                    void mutation.mutate(
-                      endpoint,
-                      "PATCH",
-                      { disabled: !account.disabledAt },
-                      account.disabledAt
-                        ? "Account enabled."
-                        : "Account disabled and sessions revoked.",
-                      refresh,
-                    );
-                    setConfirm(false);
-                  }}
+                  onClick={() => setConfirm(true)}
                 >
-                  {account.disabledAt
-                    ? "Confirm enable"
-                    : "Confirm disable and revoke sessions"}
+                  {account.disabledAt ? "Enable account" : "Disable account"}
                 </button>
-                <button
-                  type="button"
-                  className="ops-button-secondary"
-                  onClick={() => setConfirm(false)}
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-          </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={
+                      account.disabledAt ? "ops-button" : "ops-button-danger"
+                    }
+                    disabled={mutation.pending}
+                    onClick={() => {
+                      void mutation.mutate(
+                        endpoint,
+                        "PATCH",
+                        { disabled: !account.disabledAt },
+                        account.disabledAt
+                          ? "Account enabled."
+                          : "Account disabled and sessions revoked.",
+                        refresh,
+                      );
+                      setConfirm(false);
+                    }}
+                  >
+                    {account.disabledAt
+                      ? "Confirm enable"
+                      : "Confirm disable and revoke sessions"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ops-button-secondary"
+                    onClick={() => setConfirm(false)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
         )}
       </div>
     </Panel>
@@ -364,6 +370,7 @@ function OperatorInvitations() {
 export default function UsersPage() {
   const { can } = useAdmin();
   const allowed = can("users.read");
+  const [view, setView] = useState<"accounts" | "invitations">("accounts");
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const accounts = useResource<Paged<Account>>(
@@ -385,106 +392,169 @@ export default function UsersPage() {
         </Notice>
       ) : (
         <>
-          <div className="ops-grid">
-            <Panel title="Accounts">
-              {accounts.loading && <Notice>Loading accounts…</Notice>}
-              {accounts.error && <Notice kind="error">{accounts.error}</Notice>}
-              {accounts.data?.items.length ? (
-                <div className="ops-table-wrap">
-                  <table className="ops-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Account</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+          <div
+            className="catalogue-view-switch"
+            role="group"
+            aria-label="Access views"
+          >
+            <button
+              type="button"
+              aria-pressed={view === "accounts"}
+              onClick={() => setView("accounts")}
+            >
+              Accounts
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "invitations"}
+              onClick={() => setView("invitations")}
+            >
+              Invitations
+            </button>
+          </div>
+          {view === "accounts" ? (
+            <div
+              className="catalogue-workbench"
+              data-editing={Boolean(selectedAccount)}
+            >
+              <section
+                className="ops-panel catalogue-browser"
+                aria-labelledby="accounts-heading"
+              >
+                <div className="catalogue-browser-header">
+                  <h2 id="accounts-heading" tabIndex={-1}>
+                    Operator accounts
+                  </h2>
+                  <p className="ops-muted">
+                    Select an account to review its access.
+                  </p>
+                </div>
+                {accounts.loading && <Notice>Loading accounts…</Notice>}
+                {accounts.error && (
+                  <Notice kind="error">{accounts.error}</Notice>
+                )}
+                {accounts.data?.items.length ? (
+                  <>
+                    <ul className="catalogue-results">
                       {accounts.data.items.map((account) => (
-                        <tr key={account.id}>
-                          <td>
+                        <li
+                          className="catalogue-result"
+                          data-selected={selected === account.id}
+                          key={account.id}
+                        >
+                          <div className="catalogue-result-copy">
                             <button
-                              className="ops-link"
+                              className="catalogue-result-name"
                               type="button"
+                              aria-controls={
+                                selectedAccount ? "account-editor" : undefined
+                              }
                               aria-pressed={selected === account.id}
-                              onClick={() => setSelected(account.id)}
+                              onClick={() => {
+                                setSelected(account.id);
+                                requestAnimationFrame(() =>
+                                  document
+                                    .getElementById("account-editor")
+                                    ?.focus(),
+                                );
+                              }}
                             >
                               {account.name}
                             </button>
-                            <br />
-                            <span className="ops-muted">{account.email}</span>
-                          </td>
-                          <td>
-                            <Status
-                              tone={
-                                account.disabledAt
-                                  ? "danger"
-                                  : account.emailVerified
-                                    ? "good"
-                                    : "warning"
-                              }
-                            >
-                              {account.disabledAt
-                                ? "Disabled"
+                            <p>{account.email}</p>
+                          </div>
+                          <Status
+                            tone={
+                              account.disabledAt
+                                ? "danger"
                                 : account.emailVerified
-                                  ? "Verified"
-                                  : "Unverified"}
-                            </Status>
-                          </td>
-                        </tr>
+                                  ? "good"
+                                  : "warning"
+                            }
+                          >
+                            {account.disabledAt
+                              ? "Disabled"
+                              : account.emailVerified
+                                ? "Verified"
+                                : "Unverified"}
+                          </Status>
+                        </li>
                       ))}
-                    </tbody>
-                  </table>
-                  <nav className="ops-pager" aria-label="Accounts pagination">
-                    <button
-                      className="ops-button-secondary"
-                      type="button"
-                      disabled={offset === 0}
-                      onClick={() => {
-                        setSelected(null);
-                        setOffset(Math.max(0, offset - 15));
-                      }}
+                    </ul>
+                    <nav
+                      className="ops-pager catalogue-pagination"
+                      aria-label="Accounts pagination"
                     >
-                      Previous
-                    </button>
-                    <button
-                      className="ops-button-secondary"
-                      type="button"
-                      disabled={accounts.data.nextOffset === null}
-                      onClick={() => {
-                        const next = accounts.data?.nextOffset;
-                        if (next != null) {
-                          setSelected(null);
-                          setOffset(next);
-                        }
-                      }}
-                    >
-                      Next
-                    </button>
-                  </nav>
-                </div>
-              ) : (
-                accounts.data && (
-                  <p className="ops-muted">No accounts on this page.</p>
-                )
+                      <span className="ops-muted" aria-live="polite">
+                        {offset + 1}–{offset + accounts.data.items.length}
+                      </span>
+                      <div className="ops-actions">
+                        <button
+                          className="ops-button-secondary"
+                          type="button"
+                          disabled={offset === 0}
+                          onClick={() => {
+                            setSelected(null);
+                            setOffset(Math.max(0, offset - 15));
+                          }}
+                        >
+                          Previous
+                        </button>
+                        <button
+                          className="ops-button-secondary"
+                          type="button"
+                          disabled={accounts.data.nextOffset === null}
+                          onClick={() => {
+                            const next = accounts.data?.nextOffset;
+                            if (next != null) {
+                              setSelected(null);
+                              setOffset(next);
+                            }
+                          }}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </nav>
+                  </>
+                ) : (
+                  accounts.data && (
+                    <p className="catalogue-empty ops-muted">
+                      No accounts on this page.
+                    </p>
+                  )
+                )}
+              </section>
+              {selectedAccount && (
+                <section
+                  id="account-editor"
+                  tabIndex={-1}
+                  className="catalogue-editor"
+                  aria-label="Account details"
+                >
+                  <button
+                    className="catalogue-back"
+                    type="button"
+                    onClick={() => {
+                      setSelected(null);
+                      requestAnimationFrame(() =>
+                        document.getElementById("accounts-heading")?.focus(),
+                      );
+                    }}
+                  >
+                    <span aria-hidden="true">←</span> Back to accounts
+                  </button>
+                  <AccountAccess
+                    key={selectedAccount.id}
+                    account={selectedAccount}
+                    refresh={accounts.reload}
+                  />
+                </section>
               )}
-            </Panel>
-            {selectedAccount ? (
-              <AccountAccess
-                key={selectedAccount.id}
-                account={selectedAccount}
-                refresh={accounts.reload}
-              />
-            ) : (
-              <Panel title="Account details">
-                <p className="ops-muted">
-                  Select an account to inspect its roles and permissions.
-                </p>
-              </Panel>
-            )}
-          </div>
-          <div className="ops-stack">
+            </div>
+          ) : (
             <OperatorInvitations />
-          </div>
+          )}
         </>
       )}
     </>

@@ -10,6 +10,7 @@ import {
   CreditPicker,
   Messages,
   RecordPicker,
+  RecordJumps,
   SlugField,
   archiveAction,
   useMutation,
@@ -360,211 +361,235 @@ function ReleaseDetails({
   }
 
   return (
-    <Panel title={record ? (record.title ?? record.slug) : "Register release"}>
-      {record && (
-        <div className="ops-actions">
-          <CatalogueStatus record={record} />
-          <span className="ops-muted">
-            {record.slug} · {record.kind.toLowerCase()} ·{" "}
-            {record.edition.toLowerCase()}
-          </span>
-        </div>
+    <>
+      {editable && (
+        <RecordJumps
+          sections={[
+            { id: "release-info", label: "Release details" },
+            { id: "release-credits", label: "Artist credits" },
+            { id: "release-tracklist", label: "Tracklist" },
+          ]}
+        />
       )}
-      {editable ? (
-        <form
-          className="ops-form ops-divider-pad"
-          onSubmit={save}
-          aria-busy={mutation.pending}
-        >
-          {problem && <Notice kind="error">{problem}</Notice>}
-          <Messages {...mutation} />
-          <Field label="Release title">
-            <input
-              name="title"
-              required
-              maxLength={160}
-              defaultValue={record?.title}
-            />
-          </Field>
-          {!record && (
-            <>
-              <SlugField />
-              <div className="ops-form-row">
-                <Field label="Release type">
-                  <select
-                    value={kind}
-                    onChange={(event) => setKind(event.target.value as Kind)}
-                  >
-                    <option value="ALBUM">Album</option>
-                    <option value="EP">EP</option>
-                    <option value="SINGLE">Single</option>
-                  </select>
-                </Field>
-                <Field label="Edition">
-                  <select name="edition">
-                    <option value="STANDARD">Standard</option>
-                    <option value="DELUXE">Deluxe</option>
-                    <option value="REISSUE">Re-release</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </Field>
-              </div>
-              <fieldset className="ops-fieldset">
-                <legend>Release family</legend>
-                <Field label="Family selection">
-                  <select
-                    value={familyMode}
-                    onChange={(event) =>
-                      setFamilyMode(
-                        event.target.value === "new" ? "new" : "existing",
-                      )
-                    }
-                  >
-                    <option value="new">Create a release family</option>
-                    <option value="existing">Use an existing family</option>
-                  </select>
-                </Field>
-                {familyMode === "existing" ? (
-                  <RecordPicker
-                    kind="release-families"
-                    label="Existing release family"
-                    value={family}
-                    onChange={setFamily}
-                    required
-                  />
-                ) : (
-                  <>
-                    <Field label="Family title">
-                      <input name="familyTitle" required maxLength={160} />
-                    </Field>
-                    <Field label="Family identifier">
-                      <input
-                        name="familySlug"
-                        required
-                        maxLength={100}
-                        pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                      />
-                    </Field>
-                  </>
-                )}
-              </fieldset>
-            </>
-          )}
-          <CreditPicker credits={credits} onChange={setCredits} />
-          <Field label="Release date">
-            <input
-              name="releaseDate"
-              type="date"
-              defaultValue={record?.releaseDate ?? ""}
-              required={asksAttribution}
-            />
-          </Field>
-          <div className="ops-form-row">
-            <Field label="Spotify release URL">
-              <input
-                name="spotifyUrl"
-                type="url"
-                maxLength={350}
-                defaultValue={record?.spotifyUrl ?? ""}
-              />
-            </Field>
-            <Field label="SoundCloud release URL">
-              <input
-                name="soundcloudUrl"
-                type="url"
-                maxLength={350}
-                defaultValue={record?.soundcloudUrl ?? ""}
-              />
-            </Field>
-          </div>
-          <ArtworkField value={record?.artworkRef} />
-          <ReleaseTracklist
-            rows={rows}
-            onChange={setRows}
-            creating={!record}
-            attribution={canAssign}
-          />
-          {asksAttribution && (
-            <Field
-              label="Attribution effective date (UTC)"
-              hint="The same effective date applies to the chosen tracks."
-            >
-              <input name="effectiveFrom" type="date" required />
-            </Field>
-          )}
-          {!record?.publishedAt && (
-            <label className="ops-check">
-              <input name="publish" type="checkbox" />
-              Make release publicly visible
-            </label>
-          )}
+      <Panel
+        title={record ? (record.title ?? record.slug) : "Register release"}
+      >
+        {record && (
           <div className="ops-actions">
-            <button
-              type="submit"
-              className="ops-button"
-              disabled={mutation.pending}
-            >
-              {mutation.pending
-                ? "Saving…"
-                : record
-                  ? "Save release"
-                  : "Register release"}
-            </button>
-            {record && (
-              <ArchiveControl
-                pending={mutation.pending}
-                onArchive={archiveAction(endpoint, mutation, onChange)}
-              />
-            )}
+            <CatalogueStatus record={record} />
+            <span className="ops-muted">
+              {record.slug} · {record.kind.toLowerCase()} ·{" "}
+              {record.edition.toLowerCase()}
+            </span>
           </div>
-        </form>
-      ) : (
-        record && (
-          <>
-            <dl className="ops-activity-list">
-              <div>
-                <dt>Artist credits</dt>
-                <dd>
-                  {record.artists
-                    .map((artist) => artist.displayName)
-                    .join(", ") || "None"}
-                </dd>
-              </div>
-              <div>
-                <dt>Release date</dt>
-                <dd>{record.releaseDate ?? "Unknown"}</dd>
-              </div>
-              {record.spotifyUrl && (
-                <div>
-                  <dt>Spotify release URL</dt>
-                  <dd>{record.spotifyUrl}</dd>
-                </div>
+        )}
+        {editable ? (
+          <form
+            className="ops-form ops-divider-pad"
+            onSubmit={save}
+            aria-busy={mutation.pending}
+          >
+            {problem && <Notice kind="error">{problem}</Notice>}
+            <Messages {...mutation} />
+            <div id="release-info" className="catalogue-form-section">
+              <Field label="Release title">
+                <input
+                  name="title"
+                  required
+                  maxLength={160}
+                  defaultValue={record?.title}
+                />
+              </Field>
+              {!record && (
+                <>
+                  <SlugField />
+                  <div className="ops-form-row">
+                    <Field label="Release type">
+                      <select
+                        value={kind}
+                        onChange={(event) =>
+                          setKind(event.target.value as Kind)
+                        }
+                      >
+                        <option value="ALBUM">Album</option>
+                        <option value="EP">EP</option>
+                        <option value="SINGLE">Single</option>
+                      </select>
+                    </Field>
+                    <Field label="Edition">
+                      <select name="edition">
+                        <option value="STANDARD">Standard</option>
+                        <option value="DELUXE">Deluxe</option>
+                        <option value="REISSUE">Re-release</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                    </Field>
+                  </div>
+                  <fieldset className="ops-fieldset">
+                    <legend>Release family</legend>
+                    <Field label="Family selection">
+                      <select
+                        value={familyMode}
+                        onChange={(event) =>
+                          setFamilyMode(
+                            event.target.value === "new" ? "new" : "existing",
+                          )
+                        }
+                      >
+                        <option value="new">Create a release family</option>
+                        <option value="existing">Use an existing family</option>
+                      </select>
+                    </Field>
+                    {familyMode === "existing" ? (
+                      <RecordPicker
+                        kind="release-families"
+                        label="Existing release family"
+                        value={family}
+                        onChange={setFamily}
+                        required
+                      />
+                    ) : (
+                      <>
+                        <Field label="Family title">
+                          <input name="familyTitle" required maxLength={160} />
+                        </Field>
+                        <Field label="Family identifier">
+                          <input
+                            name="familySlug"
+                            required
+                            maxLength={100}
+                            pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                          />
+                        </Field>
+                      </>
+                    )}
+                  </fieldset>
+                </>
               )}
-              {record.soundcloudUrl && (
-                <div>
-                  <dt>SoundCloud release URL</dt>
-                  <dd>{record.soundcloudUrl}</dd>
-                </div>
+              <Field label="Release date">
+                <input
+                  name="releaseDate"
+                  type="date"
+                  defaultValue={record?.releaseDate ?? ""}
+                  required={asksAttribution}
+                />
+              </Field>
+            </div>
+            <div id="release-credits" className="catalogue-form-section">
+              <CreditPicker credits={credits} onChange={setCredits} />
+            </div>
+            <fieldset className="ops-fieldset">
+              <legend>Artwork and platform links</legend>
+              <div className="ops-form-row">
+                <Field label="Spotify release URL">
+                  <input
+                    name="spotifyUrl"
+                    type="url"
+                    maxLength={350}
+                    defaultValue={record?.spotifyUrl ?? ""}
+                  />
+                </Field>
+                <Field label="SoundCloud release URL">
+                  <input
+                    name="soundcloudUrl"
+                    type="url"
+                    maxLength={350}
+                    defaultValue={record?.soundcloudUrl ?? ""}
+                  />
+                </Field>
+              </div>
+              <ArtworkField value={record?.artworkRef} />
+            </fieldset>
+            <div id="release-tracklist" className="catalogue-form-section">
+              <ReleaseTracklist
+                rows={rows}
+                onChange={setRows}
+                creating={!record}
+                attribution={canAssign}
+              />
+              {asksAttribution && (
+                <Field
+                  label="Attribution effective date (UTC)"
+                  hint="The same effective date applies to the chosen tracks."
+                >
+                  <input name="effectiveFrom" type="date" required />
+                </Field>
               )}
-            </dl>
-            <h3 className="ops-divider-pad">Tracklist</h3>
-            {record.tracks.length ? (
-              <ol className="ops-sublist">
-                {record.tracks.map((item) => (
-                  <li key={`${item.disc}-${item.position}`}>
-                    <Link href={`/admin/tracks?id=${item.trackId}`}>
-                      {item.disc}.{item.position} {item.track.title}
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="ops-muted">No tracks in this release.</p>
+            </div>
+            {!record?.publishedAt && (
+              <label className="ops-check">
+                <input name="publish" type="checkbox" />
+                Make release publicly visible
+              </label>
             )}
-          </>
-        )
-      )}
-    </Panel>
+            <div className="ops-actions">
+              <button
+                type="submit"
+                className="ops-button"
+                disabled={mutation.pending}
+              >
+                {mutation.pending
+                  ? "Saving…"
+                  : record
+                    ? "Save release"
+                    : "Register release"}
+              </button>
+              {record && (
+                <ArchiveControl
+                  pending={mutation.pending}
+                  onArchive={archiveAction(endpoint, mutation, onChange)}
+                />
+              )}
+            </div>
+          </form>
+        ) : (
+          record && (
+            <>
+              <dl className="ops-activity-list">
+                <div>
+                  <dt>Artist credits</dt>
+                  <dd>
+                    {record.artists
+                      .map((artist) => artist.displayName)
+                      .join(", ") || "None"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Release date</dt>
+                  <dd>{record.releaseDate ?? "Unknown"}</dd>
+                </div>
+                {record.spotifyUrl && (
+                  <div>
+                    <dt>Spotify release URL</dt>
+                    <dd>{record.spotifyUrl}</dd>
+                  </div>
+                )}
+                {record.soundcloudUrl && (
+                  <div>
+                    <dt>SoundCloud release URL</dt>
+                    <dd>{record.soundcloudUrl}</dd>
+                  </div>
+                )}
+              </dl>
+              <h3 className="ops-divider-pad">Tracklist</h3>
+              {record.tracks.length ? (
+                <ol className="ops-sublist">
+                  {record.tracks.map((item) => (
+                    <li key={`${item.disc}-${item.position}`}>
+                      <Link href={`/admin/tracks?id=${item.trackId}`}>
+                        {item.disc}.{item.position} {item.track.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="ops-muted">No tracks in this release.</p>
+              )}
+            </>
+          )
+        )}
+      </Panel>
+    </>
   );
 }
 

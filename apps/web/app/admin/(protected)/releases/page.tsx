@@ -10,10 +10,13 @@ export default async function ReleasesPage({
   }>;
 }) {
   const query = await searchParams;
+  const initialId = catalogueQuery(query.id);
+  const artistId = catalogueQuery(query.artistId);
   return (
     <Releases
-      initialId={catalogueQuery(query.id)}
-      artistId={catalogueQuery(query.artistId)}
+      key={`${initialId ?? ""}:${artistId ?? ""}`}
+      initialId={initialId}
+      artistId={artistId}
     />
   );
 }

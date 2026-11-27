@@ -2,15 +2,8 @@
 
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage } from "./client";
-import {
-  AdminTitle,
-  Field,
-  Notice,
-  Panel,
-  Status,
-  useAdmin,
-  useResource,
-} from "./ui";
+import "../catalogue.css";
+import { AdminTitle, Field, Notice, Status, useAdmin, useResource } from "./ui";
 
 export type Paged<T> = { items: T[]; nextOffset: number | null };
 export type CatalogueKind =
@@ -193,7 +186,8 @@ export function CatalogueBrowser<T extends CatalogueRecord>({
   const [query, setQuery] = useState({ q: "", sort: "name", offset: 0 });
   const [selected, setSelected] = useState<string | null>(initialId ?? null);
   const [notice, setNotice] = useState(false);
-  const editor = useRef<HTMLDivElement>(null);
+  const editor = useRef<HTMLElement>(null);
+  const browser = useRef<HTMLElement>(null);
   const list = useResource<Paged<T>>(
     catalogPath(kind, query.q, query.offset, query.sort, 15, artistId),
   );
@@ -216,11 +210,11 @@ export function CatalogueBrowser<T extends CatalogueRecord>({
   function open(id: string) {
     setSelected(id);
     setNotice(false);
-    editor.current?.focus();
+    requestAnimationFrame(() => editor.current?.focus());
   }
 
   function changed(id?: string) {
-    if (id) setSelected(id);
+    if (typeof id === "string") setSelected(id);
     setNotice(true);
     list.reload();
     detail.reload();
@@ -257,133 +251,178 @@ export function CatalogueBrowser<T extends CatalogueRecord>({
           <Notice kind="success">Catalogue changes saved.</Notice>
         </div>
       )}
-      <div className="ops-catalogue">
-        <Panel title={`${title} catalogue`}>
-          <form className="ops-toolbar" role="search" onSubmit={search}>
-            <Field label={`Search ${title.toLowerCase()}`}>
-              <input
-                name="q"
-                type="search"
-                maxLength={100}
-                placeholder="Name or identifier"
-              />
-            </Field>
-            <Field label="Sort by">
-              <select name="sort" defaultValue="name">
-                <option value="name">Name, A–Z</option>
-                <option value="name-desc">Name, Z–A</option>
-                <option value="recent">Recently created</option>
-              </select>
-            </Field>
-            <button type="submit" className="ops-button-secondary">
-              Search
-            </button>
-          </form>
+      <div className="catalogue-workbench" data-editing={Boolean(selected)}>
+        <section
+          aria-labelledby="catalogue-results-heading"
+          className="ops-panel catalogue-browser"
+          ref={browser}
+          tabIndex={-1}
+        >
+          <div className="catalogue-browser-header">
+            <h2 id="catalogue-results-heading">
+              {query.q ? "Search results" : `All ${title.toLowerCase()}`}
+            </h2>
+            <form className="catalogue-filter" role="search" onSubmit={search}>
+              <Field label={`Search ${title.toLowerCase()}`}>
+                <input
+                  name="q"
+                  type="search"
+                  maxLength={100}
+                  placeholder="Name or identifier"
+                />
+              </Field>
+              <Field label="Sort by">
+                <select name="sort" defaultValue="name">
+                  <option value="name">Name, A–Z</option>
+                  <option value="name-desc">Name, Z–A</option>
+                  <option value="recent">Recently created</option>
+                </select>
+              </Field>
+              <button type="submit" className="ops-button-secondary">
+                Search
+              </button>
+            </form>
+          </div>
+
           {list.loading && <Notice>Loading catalogue…</Notice>}
           {list.error && <Notice kind="error">{list.error}</Notice>}
           {list.data && !list.data.items.length && (
-            <p className="ops-muted">No matching {title.toLowerCase()}.</p>
+            <div className="catalogue-empty">
+              <h3>
+                {query.q
+                  ? "No matching records"
+                  : `No ${title.toLowerCase()} yet`}
+              </h3>
+              <p className="ops-muted">
+                {query.q
+                  ? "Try a different name or identifier."
+                  : allowWrite
+                    ? `Use Add ${noun} to create the first record.`
+                    : "New records will appear here when added."}
+              </p>
+            </div>
           )}
+
           {list.data && list.data.items.length > 0 && (
-            <div className="ops-table-wrap">
-              <table className="ops-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data.items.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <button
-                          className="ops-link"
-                          aria-controls="catalogue-editor"
-                          aria-pressed={selected === item.id}
-                          type="button"
-                          onClick={() => open(item.id)}
-                        >
-                          {recordName(item)}
-                        </button>
-                        <div className="ops-muted">
-                          {summarize?.(item) ?? item.slug}
-                        </div>
-                      </td>
-                      <td>
-                        <CatalogueStatus record={item} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <nav className="ops-pager" aria-label={`${title} pagination`}>
-                <button
-                  className="ops-button-secondary"
-                  type="button"
-                  disabled={query.offset === 0}
-                  onClick={() =>
-                    setQuery({
-                      ...query,
-                      offset: Math.max(0, query.offset - 15),
-                    })
-                  }
-                >
-                  Previous
-                </button>
+            <>
+              <ul className="catalogue-results">
+                {list.data.items.map((item) => (
+                  <li
+                    className="catalogue-result"
+                    data-selected={selected === item.id}
+                    key={item.id}
+                  >
+                    <div className="catalogue-result-copy">
+                      <button
+                        className="catalogue-result-name"
+                        aria-controls={
+                          selected ? "catalogue-editor" : undefined
+                        }
+                        aria-pressed={selected === item.id}
+                        type="button"
+                        onClick={() => open(item.id)}
+                      >
+                        {recordName(item)}
+                      </button>
+                      <p>{summarize?.(item) ?? item.slug}</p>
+                    </div>
+                    <CatalogueStatus record={item} />
+                  </li>
+                ))}
+              </ul>
+              <nav
+                className="ops-pager catalogue-pagination"
+                aria-label={`${title} pagination`}
+              >
                 <span className="ops-muted" aria-live="polite">
                   {query.offset + 1}–{query.offset + list.data.items.length}
                 </span>
-                <button
-                  className="ops-button-secondary"
-                  type="button"
-                  disabled={list.data.nextOffset === null}
-                  onClick={() => {
-                    const offset = list.data?.nextOffset;
-                    if (offset != null) setQuery({ ...query, offset });
-                  }}
-                >
-                  Next
-                </button>
+                <div className="ops-actions">
+                  <button
+                    className="ops-button-secondary"
+                    type="button"
+                    disabled={query.offset === 0}
+                    onClick={() =>
+                      setQuery({
+                        ...query,
+                        offset: Math.max(0, query.offset - 15),
+                      })
+                    }
+                  >
+                    Previous
+                  </button>
+                  <button
+                    className="ops-button-secondary"
+                    type="button"
+                    disabled={list.data.nextOffset === null}
+                    onClick={() => {
+                      const offset = list.data?.nextOffset;
+                      if (offset != null) setQuery({ ...query, offset });
+                    }}
+                  >
+                    Next
+                  </button>
+                </div>
               </nav>
-            </div>
+            </>
           )}
-        </Panel>
-        <div
-          id="catalogue-editor"
-          tabIndex={-1}
-          ref={editor}
-          className="ops-editor"
-        >
-          {!selected && (
-            <Panel
-              title={`${noun[0]?.toUpperCase() ?? ""}${noun.slice(1)} details`}
+        </section>
+        {selected && (
+          <section
+            aria-label={selected === "new" ? `New ${noun}` : `${noun} details`}
+            id="catalogue-editor"
+            tabIndex={-1}
+            ref={editor}
+            className="catalogue-editor"
+          >
+            <button
+              className="catalogue-back"
+              type="button"
+              onClick={() => {
+                setSelected(null);
+                setNotice(false);
+                requestAnimationFrame(() => browser.current?.focus());
+              }}
             >
-              <p className="ops-muted">
-                Select a record{allowWrite ? ` or add a ${noun}` : ""}.
-              </p>
-            </Panel>
-          )}
-          {selected === "new" &&
-            children({
-              record: null,
-              readonly: !allowWrite,
-              onChange: changed,
-            })}
-          {detail.loading && <Notice>Loading record…</Notice>}
-          {detail.error && <Notice kind="error">{detail.error}</Notice>}
-          {detail.data && (
-            <div key={detail.data.id}>
-              {children({
-                record: detail.data,
+              <span aria-hidden="true">←</span> Back to {title.toLowerCase()}
+            </button>
+            {selected === "new" &&
+              children({
+                record: null,
                 readonly: !allowWrite,
                 onChange: changed,
               })}
-            </div>
-          )}
-        </div>
+            {detail.loading && <Notice>Loading record…</Notice>}
+            {detail.error && <Notice kind="error">{detail.error}</Notice>}
+            {detail.data && (
+              <div key={detail.data.id}>
+                {children({
+                  record: detail.data,
+                  readonly: !allowWrite,
+                  onChange: changed,
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </>
+  );
+}
+
+export function RecordJumps({
+  sections,
+}: {
+  sections: { id: string; label: string }[];
+}) {
+  return (
+    <nav className="catalogue-jumps" aria-label="On this record">
+      {sections.map(({ id, label }) => (
+        <a href={`#${id}`} key={id}>
+          {label}
+        </a>
+      ))}
+    </nav>
   );
 }
 

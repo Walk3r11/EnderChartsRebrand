@@ -10,6 +10,7 @@ import {
   CreditPicker,
   Messages,
   RecordPicker,
+  RecordJumps,
   SlugField,
   archiveAction,
   useMutation,
@@ -366,122 +367,145 @@ function SongDetails({
 
   return (
     <>
-      <Panel title={record ? (record.title ?? record.slug) : "Add song"}>
-        {record && (
-          <div className="ops-actions">
-            <CatalogueStatus record={record} />
-            <span className="ops-muted">{record.slug}</span>
-          </div>
-        )}
-        {editable ? (
-          <form
-            className="ops-form ops-divider-pad"
-            onSubmit={save}
-            aria-busy={mutation.pending}
-          >
-            <Messages {...mutation} />
-            <Field label="Track title">
-              <input
-                name="title"
-                defaultValue={record?.title}
-                required
-                maxLength={160}
-              />
-            </Field>
-            {!record && <SlugField />}
-            <CreditPicker credits={credits} onChange={setCredits} />
-            <div className="ops-form-row">
-              <Field label="Release date">
-                <input
-                  type="date"
-                  name="releaseDate"
-                  defaultValue={record?.releaseDate ?? ""}
-                />
-              </Field>
-              <Field label="ISRC" hint="12 characters, with no hyphens.">
-                <input
-                  name="isrc"
-                  defaultValue={record?.isrc ?? ""}
-                  pattern="[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}"
-                  maxLength={12}
-                />
-              </Field>
-            </div>
-            <Field label="Explicit content">
-              <select
-                name="explicit"
-                defaultValue={
-                  record?.explicit == null ? "" : record.explicit ? "yes" : "no"
-                }
-              >
-                <option value="">Unknown</option>
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-              </select>
-            </Field>
-            <ArtworkField value={record?.artworkRef} />
-            <label className="ops-check">
-              <input type="checkbox" name="distinct" />
-              Confirm a distinct performance if the title and primary artist
-              match
-            </label>
-            {!record?.publishedAt && (
-              <label className="ops-check">
-                <input type="checkbox" name="publish" />
-                Make song publicly visible
-              </label>
-            )}
+      {record && (
+        <RecordJumps
+          sections={[
+            { id: "song-details", label: "Song details" },
+            { id: "platform-recordings", label: "Platform recordings" },
+            { id: "release-attribution", label: "Release attribution" },
+          ]}
+        />
+      )}
+      <div id="song-details" className="catalogue-section">
+        <Panel title={record ? (record.title ?? record.slug) : "Add song"}>
+          {record && (
             <div className="ops-actions">
-              <button
-                type="submit"
-                className="ops-button"
-                disabled={mutation.pending}
-              >
-                {mutation.pending
-                  ? "Saving…"
-                  : record
-                    ? "Save song"
-                    : "Register song"}
-              </button>
-              {record && (
-                <ArchiveControl
-                  pending={mutation.pending}
-                  onArchive={archiveAction(endpoint, mutation, onChange)}
-                />
-              )}
+              <CatalogueStatus record={record} />
+              <span className="ops-muted">{record.slug}</span>
             </div>
-          </form>
-        ) : (
-          record && (
-            <dl className="ops-activity-list">
-              <div>
-                <dt>Artist credits</dt>
-                <dd>
-                  {record.artists
-                    .map((artist) => artist.displayName)
-                    .join(", ") || "None"}
-                </dd>
+          )}
+          {editable ? (
+            <form
+              className="ops-form ops-divider-pad"
+              onSubmit={save}
+              aria-busy={mutation.pending}
+            >
+              <Messages {...mutation} />
+              <Field label="Track title">
+                <input
+                  name="title"
+                  defaultValue={record?.title}
+                  required
+                  maxLength={160}
+                />
+              </Field>
+              {!record && <SlugField />}
+              <CreditPicker credits={credits} onChange={setCredits} />
+              <div className="ops-form-row">
+                <Field label="Release date">
+                  <input
+                    type="date"
+                    name="releaseDate"
+                    defaultValue={record?.releaseDate ?? ""}
+                  />
+                </Field>
+                <Field label="ISRC" hint="12 characters, with no hyphens.">
+                  <input
+                    name="isrc"
+                    defaultValue={record?.isrc ?? ""}
+                    pattern="[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}"
+                    maxLength={12}
+                  />
+                </Field>
               </div>
-              <div>
-                <dt>Release date</dt>
-                <dd>{record.releaseDate ?? "Unknown"}</dd>
+              <Field label="Explicit content">
+                <select
+                  name="explicit"
+                  defaultValue={
+                    record?.explicit == null
+                      ? ""
+                      : record.explicit
+                        ? "yes"
+                        : "no"
+                  }
+                >
+                  <option value="">Unknown</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </Field>
+              <ArtworkField value={record?.artworkRef} />
+              <label className="ops-check">
+                <input type="checkbox" name="distinct" />
+                Confirm a distinct performance if the title and primary artist
+                match
+              </label>
+              {!record?.publishedAt && (
+                <label className="ops-check">
+                  <input type="checkbox" name="publish" />
+                  Make song publicly visible
+                </label>
+              )}
+              <div className="ops-actions">
+                <button
+                  type="submit"
+                  className="ops-button"
+                  disabled={mutation.pending}
+                >
+                  {mutation.pending
+                    ? "Saving…"
+                    : record
+                      ? "Save song"
+                      : "Register song"}
+                </button>
+                {record && (
+                  <ArchiveControl
+                    pending={mutation.pending}
+                    onArchive={archiveAction(endpoint, mutation, onChange)}
+                  />
+                )}
               </div>
-              <div>
-                <dt>ISRC</dt>
-                <dd>{record.isrc ?? "Unknown"}</dd>
-              </div>
-            </dl>
-          )
-        )}
-      </Panel>
+            </form>
+          ) : (
+            record && (
+              <dl className="ops-activity-list">
+                <div>
+                  <dt>Artist credits</dt>
+                  <dd>
+                    {record.artists
+                      .map((artist) => artist.displayName)
+                      .join(", ") || "None"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Release date</dt>
+                  <dd>{record.releaseDate ?? "Unknown"}</dd>
+                </div>
+                <div>
+                  <dt>ISRC</dt>
+                  <dd>{record.isrc ?? "Unknown"}</dd>
+                </div>
+              </dl>
+            )
+          )}
+        </Panel>
+      </div>
       {record && (
         <>
-          <Recordings record={record} editable={editable} onChange={onChange} />
-          <Attributions
-            record={record}
-            editable={editable}
-            onChange={onChange}
-          />
+          <div id="platform-recordings" className="catalogue-section">
+            <Recordings
+              record={record}
+              editable={editable}
+              onChange={onChange}
+            />
+          </div>
+          <div id="release-attribution" className="catalogue-section">
+            <Attributions
+              record={record}
+              editable={editable}
+              onChange={onChange}
+            />
+          </div>
         </>
       )}
     </>

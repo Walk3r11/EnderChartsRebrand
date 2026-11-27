@@ -162,7 +162,15 @@ test("operator registers, imports, publishes both charts and corrects their exac
   await signIn(page);
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Artists", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Administration", exact: true })
+    .getByRole("link", { name: "Catalogue", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Catalogue", exact: true })
+      .getByRole("link", { name: "Artists", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Add artist" }).click();
   await page.getByLabel("Display name").fill(artistName);
   await page
@@ -277,7 +285,9 @@ test("operator registers, imports, publishes both charts and corrects their exac
     "/api/v1/admin/intake/imports/dry-run",
     page.getByRole("button", { name: "Run dry-run" }),
   );
-  await expect(page.getByText("Batch status ready")).toBeVisible();
+  await expect(
+    page.getByText("Ready to commit", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("cell", { name: "9007199254741010", exact: true }),
   ).toBeVisible();

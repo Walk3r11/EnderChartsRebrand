@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../../../_components/client";
-import { useAdmin, useResource } from "../../../_components/ui";
+import {
+  AdminTitle,
+  Notice,
+  Panel,
+  Status,
+  useAdmin,
+  useResource,
+} from "../../../_components/ui";
 
 type Revision = {
   id: string;
@@ -53,46 +60,74 @@ type Correction = {
   changes: { prior: Edition; candidate: Edition; blocked: boolean }[];
 };
 
+const coverageTypes = [
+  { key: "recordings", label: "Recordings" },
+  { key: "tracks", label: "Songs" },
+  { key: "releases", label: "Releases" },
+] as const;
+
 function Candidate({ edition }: { edition: Edition }) {
   return (
     <>
-      <p>
-        <strong>{edition.status}</strong> · {edition.date}
-      </p>
-      <p className="ops-muted">
-        Revision <code>{edition.editionId}</code>
-      </p>
-      <ul aria-label="Coverage">
-        {(["recordings", "tracks", "releases"] as const).map((key) => (
-          <li key={key}>
-            {key}: {edition.coverage[key].verified} of{" "}
-            {edition.coverage[key].expected} verified
-          </li>
+      <div className="ops-work-summary">
+        <Status
+          tone={
+            edition.status === "draft"
+              ? "neutral"
+              : edition.status === "incomplete"
+                ? "warning"
+                : "good"
+          }
+        >
+          {edition.status}
+        </Status>
+        <time dateTime={edition.date}>{edition.date}</time>
+      </div>
+      <dl className="ops-work-metrics" aria-label="Coverage">
+        {coverageTypes.map(({ key, label }) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd>
+              {edition.coverage[key].verified}
+              <span> / {edition.coverage[key].expected}</span>
+            </dd>
+          </div>
         ))}
-      </ul>
+      </dl>
+      <details className="ops-work-disclosure">
+        <summary>Edition identifier</summary>
+        <p>
+          <code>{edition.editionId}</code>
+        </p>
+      </details>
       {edition.coverage.blockingAnomalies.length > 0 && (
-        <details open>
-          <summary>Blocking anomalies</summary>
-          <ul>
+        <details className="ops-work-disclosure ops-work-blocking" open>
+          <summary>
+            {edition.coverage.blockingAnomalies.length} blocking anomalies
+          </summary>
+          <ul className="ops-work-small-list">
             {edition.coverage.blockingAnomalies.map(
               ({ id, reasons }, index) => (
                 <li key={`${id}-${index}`}>
-                  <code>{id}</code> · {reasons.join(", ")}
+                  {reasons.join(", ")} <code>{id}</code>
                 </li>
               ),
             )}
           </ul>
         </details>
       )}
-      {(["recordings", "tracks", "releases"] as const).map(
-        (key) =>
+      {coverageTypes.map(
+        ({ key, label }) =>
           edition.coverage[key].missing.length > 0 && (
-            <details key={key}>
-              <summary>Missing {key}</summary>
-              <ul>
+            <details className="ops-work-disclosure" key={key}>
+              <summary>
+                Missing {label.toLowerCase()} (
+                {edition.coverage[key].missing.length})
+              </summary>
+              <ul className="ops-work-small-list">
                 {edition.coverage[key].missing.map(({ id, reasons }) => (
                   <li key={id}>
-                    <code>{id}</code> · {reasons.join(", ")}
+                    {reasons.join(", ")} <code>{id}</code>
                   </li>
                 ))}
               </ul>
@@ -100,7 +135,7 @@ function Candidate({ edition }: { edition: Edition }) {
           ),
       )}
       {edition.coverage.significance.length > 0 && (
-        <details>
+        <details className="ops-work-disclosure">
           <summary>Missing-subject impact</summary>
           <ul>
             {edition.coverage.significance.map((item) => (
@@ -115,16 +150,16 @@ function Candidate({ edition }: { edition: Edition }) {
       )}
       {edition.items.length ? (
         <div className="ops-table-wrap">
-          <table className="ops-table">
+          <table className="ops-table ops-work-rank-table">
             <caption>Candidate daily gains</caption>
             <thead>
               <tr>
-                <th>Rank</th>
-                <th>Subject</th>
-                <th>Previous rank</th>
-                <th>Spotify</th>
-                <th>SoundCloud</th>
-                <th>Combined</th>
+                <th scope="col">Rank</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Previous rank</th>
+                <th scope="col">Spotify</th>
+                <th scope="col">SoundCloud</th>
+                <th scope="col">Combined</th>
               </tr>
             </thead>
             <tbody>
@@ -169,6 +204,10 @@ export default function ChartManagement() {
       : null,
   );
   const current = info.data?.revisions.find((item) => item.isCurrent);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (edition || correction) reviewHeading.current?.focus();
+  }, [edition, correction]);
 
   async function action(task: () => Promise<void>) {
     if (busy) return;
@@ -192,6 +231,7 @@ export default function ChartManagement() {
     setDate(value);
     setEdition(null);
     setCorrection(null);
+    setRequestKey("");
     setNotice("");
     setError("");
   }
@@ -254,6 +294,7 @@ export default function ChartManagement() {
           body: { fromDate: date, expectedEditionId: current.id },
         }),
       );
+      setEdition(null);
       setRequestKey(crypto.randomUUID());
       info.reload();
     });
@@ -284,33 +325,44 @@ export default function ChartManagement() {
 
   return (
     <>
-      <header>
-        <Link href="/admin/charts">All charts</Link>
-        <h1>
-          {info.data?.title ??
-            (chart === "ender-hot-100" ? "Ender Hot 100" : "Ender 200")}
-        </h1>
-      </header>
+      <AdminTitle
+        title={
+          info.data?.title ??
+          (validChart
+            ? chart === "ender-hot-100"
+              ? "Ender Hot 100"
+              : "Ender 200"
+            : "Chart management")
+        }
+        description="Choose a chart date to review a candidate or revise a published edition."
+        action={
+          <Link className="ops-button-secondary" href="/admin/charts">
+            All charts
+          </Link>
+        }
+      />
       {!validChart || !can("charts.preview") ? (
-        <p role="alert">
+        <Notice kind="error">
           Chart management is unavailable for this account or chart.
-        </p>
+        </Notice>
       ) : (
         <>
-          {info.loading && <p role="status">Loading chart operations…</p>}
-          {info.error && <p role="alert">{String(info.error)}</p>}
-          {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
-          <section className="ops-panel">
-            <form className="ops-actions" onSubmit={generate}>
-              <label>
-                Chart date{" "}
+          <div className="ops-work-feedback">
+            {info.error && <Notice kind="error">{info.error}</Notice>}
+            {error && <Notice kind="error">{error}</Notice>}
+            {notice && <Notice kind="success">{notice}</Notice>}
+          </div>
+          <Panel className="ops-work-date">
+            <form className="ops-work-date-form" onSubmit={generate}>
+              <label className="ops-field">
+                <span>Chart date</span>
                 <input
                   value={date}
                   onChange={(event) => chooseDate(event.target.value)}
                   required
                   type="date"
                   list="registered-chart-days"
+                  disabled={busy}
                 />
               </label>
               <datalist id="registered-chart-days">
@@ -327,12 +379,12 @@ export default function ChartManagement() {
             {!!date &&
             can("charts.generate") &&
             info.data?.methodologies.length ? (
-              <details>
+              <details className="ops-work-disclosure">
                 <summary>Register a tracking day</summary>
                 <form className="ops-form" onSubmit={register}>
-                  <label>
-                    Approved methodology{" "}
-                    <select name="methodology">
+                  <label className="ops-field">
+                    <span>Approved methodology</span>
+                    <select name="methodology" disabled={busy}>
                       {info.data.methodologies.map((item) => (
                         <option key={item.id} value={item.id}>
                           Version {item.version} · {item.timeZone}
@@ -346,107 +398,180 @@ export default function ChartManagement() {
                 </form>
               </details>
             ) : null}
-          </section>
-          <section className="ops-panel">
-            <h2>Revision history</h2>
-            {info.data?.revisions.length ? (
-              <ul>
-                {info.data.revisions.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="ops-button-secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void action(async () => {
-                          setEdition(
-                            await api<Edition>(`${base}/preview/${item.id}`),
-                          );
-                          setRequestKey(crypto.randomUUID());
-                        })
-                      }
-                    >
-                      Revision {item.revision} · {item.status}
-                      {item.isCurrent ? " · current" : ""}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Choose a date with editions to inspect revision history.</p>
-            )}
-            {current && can("charts.correct") && (
-              <button
-                className="ops-button-secondary"
-                disabled={busy}
-                onClick={() => void reviewCorrection()}
-              >
-                Preview historical correction
-              </button>
-            )}
-          </section>
-          {edition && (
-            <section className="ops-panel">
-              <h2>Edition review</h2>
-              <Candidate edition={edition} />
-              {edition.status === "draft" &&
-                !current &&
-                can("charts.publish") && (
-                  <form className="ops-form" onSubmit={publish}>
-                    <label>
-                      Publication reason{" "}
-                      <input name="reason" required maxLength={2048} />
-                    </label>
-                    <label>
-                      <input type="checkbox" name="confirm" required /> I
-                      reviewed this specific candidate for publication
-                    </label>
-                    <button className="ops-button" disabled={busy}>
-                      Publish reviewed edition
-                    </button>
-                  </form>
-                )}
-            </section>
-          )}
-          {correction && (
-            <section className="ops-panel">
-              <h2>Correction review</h2>
-              {correction.blockedDate && (
-                <p role="alert">
-                  Coverage or source rights block correction on{" "}
-                  {correction.blockedDate}.
+          </Panel>
+          <div className="ops-work-split ops-work-chart-desk">
+            <Panel className="ops-work-report">
+              <h2 ref={reviewHeading} tabIndex={-1}>
+                {correction ? "Correction review" : "Edition review"}
+              </h2>
+              {edition && (
+                <>
+                  <Candidate edition={edition} />
+                  {edition.status === "draft" &&
+                    !current &&
+                    can("charts.publish") && (
+                      <form
+                        className="ops-form ops-work-approval"
+                        onSubmit={publish}
+                      >
+                        <h3>Publish this edition</h3>
+                        <label className="ops-field">
+                          <span>Publication reason</span>
+                          <input
+                            name="reason"
+                            required
+                            maxLength={2048}
+                            disabled={busy}
+                          />
+                        </label>
+                        <label className="ops-check">
+                          <input
+                            type="checkbox"
+                            name="confirm"
+                            required
+                            disabled={busy}
+                          />{" "}
+                          I reviewed this specific candidate for publication
+                        </label>
+                        <button className="ops-button" disabled={busy}>
+                          Publish reviewed edition
+                        </button>
+                      </form>
+                    )}
+                </>
+              )}
+              {correction && (
+                <>
+                  {correction.blockedDate && (
+                    <Notice kind="error">
+                      Coverage or source rights block correction on{" "}
+                      {correction.blockedDate}.
+                    </Notice>
+                  )}
+                  {!correction.changes.length && !correction.blockedDate && (
+                    <p className="ops-muted">There are no changed editions.</p>
+                  )}
+                  <div className="ops-work-corrections">
+                    {correction.changes.map(
+                      ({ prior, candidate, blocked }, index) => (
+                        <details
+                          key={candidate.editionId}
+                          open={index === 0}
+                          className="ops-work-disclosure"
+                        >
+                          <summary>
+                            <time dateTime={candidate.date}>
+                              {candidate.date}
+                            </time>{" "}
+                            · {blocked ? "Blocked" : "Replacement edition"}
+                          </summary>
+                          <p className="ops-work-hint">
+                            Replaces <code>{prior.editionId}</code>
+                          </p>
+                          <Candidate edition={candidate} />
+                        </details>
+                      ),
+                    )}
+                  </div>
+                  {correction.previewDigest &&
+                    correction.changes.length > 0 &&
+                    can("charts.correct") && (
+                      <form
+                        className="ops-form ops-work-approval"
+                        onSubmit={publishCorrection}
+                      >
+                        <h3>Publish these corrections</h3>
+                        <label className="ops-field">
+                          <span>Correction reason</span>
+                          <input
+                            name="reason"
+                            required
+                            maxLength={2048}
+                            disabled={busy}
+                          />
+                        </label>
+                        <label className="ops-check">
+                          <input
+                            type="checkbox"
+                            name="confirm"
+                            required
+                            disabled={busy}
+                          />{" "}
+                          Publish these exact reviewed corrections
+                        </label>
+                        <button className="ops-button" disabled={busy}>
+                          Publish correction
+                        </button>
+                      </form>
+                    )}
+                </>
+              )}
+              {!edition && !correction && (
+                <div className="ops-work-placeholder">
+                  <strong>
+                    {date ? "No edition selected" : "Choose a chart date"}
+                  </strong>
+                  <p>
+                    {date
+                      ? "Generate a candidate or select an existing revision to see coverage and rankings."
+                      : "A chart date lets you generate a candidate or inspect its revisions."}
+                  </p>
+                </div>
+              )}
+            </Panel>
+            <Panel title="Revision history" className="ops-work-side">
+              {info.loading && (
+                <p className="ops-muted" role="status">
+                  Loading chart operations…
                 </p>
               )}
-              {!correction.changes.length && (
-                <p>There are no changed editions.</p>
+              {info.data?.revisions.length ? (
+                <ul className="ops-work-history ops-work-revisions">
+                  {info.data.revisions.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-pressed={edition?.editionId === item.id}
+                        disabled={busy}
+                        onClick={() =>
+                          void action(async () => {
+                            const selected = await api<Edition>(
+                              `${base}/preview/${item.id}`,
+                            );
+                            setEdition(selected);
+                            setCorrection(null);
+                            setRequestKey(crypto.randomUUID());
+                          })
+                        }
+                      >
+                        <span>Revision {item.revision}</span>
+                        <Status tone={item.isCurrent ? "good" : "neutral"}>
+                          {item.isCurrent ? "Current" : item.status}
+                        </Status>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : !info.loading && !info.error ? (
+                <p className="ops-muted">
+                  {date
+                    ? "This date has no saved editions."
+                    : "Revisions will appear after you choose a date."}
+                </p>
+              ) : null}
+              {current && can("charts.correct") && (
+                <div className="ops-work-footer">
+                  <button
+                    className="ops-button-secondary"
+                    disabled={busy}
+                    onClick={() => void reviewCorrection()}
+                  >
+                    Preview historical correction
+                  </button>
+                </div>
               )}
-              {correction.changes.map(({ prior, candidate }) => (
-                <details key={candidate.editionId}>
-                  <summary>
-                    {candidate.date} · replacement for {prior.editionId}
-                  </summary>
-                  <Candidate edition={candidate} />
-                </details>
-              ))}
-              {correction.previewDigest &&
-                correction.changes.length > 0 &&
-                can("charts.correct") && (
-                  <form className="ops-form" onSubmit={publishCorrection}>
-                    <label>
-                      Correction reason{" "}
-                      <input name="reason" required maxLength={2048} />
-                    </label>
-                    <label>
-                      <input type="checkbox" name="confirm" required /> Publish
-                      these exact reviewed corrections
-                    </label>
-                    <button className="ops-button" disabled={busy}>
-                      Publish correction
-                    </button>
-                  </form>
-                )}
-            </section>
-          )}
+            </Panel>
+          </div>
         </>
       )}
     </>

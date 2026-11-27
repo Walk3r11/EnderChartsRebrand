@@ -1,9 +1,16 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../../_components/client";
-import { useAdmin, useResource } from "../../_components/ui";
+import {
+  AdminTitle,
+  Notice,
+  Panel,
+  Status,
+  useAdmin,
+  useResource,
+} from "../../_components/ui";
 
 type Recording = {
   id: string;
@@ -65,6 +72,16 @@ export default function IntakePage() {
       : null,
   );
   const selected = options.data?.recordings.find(({ id }) => id === recording);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (review) reviewHeading.current?.focus();
+  }, [review]);
+
+  function changeRecordingPage(value: number) {
+    setOffset(value);
+    setRecording("");
+    setReview(null);
+  }
 
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,205 +158,279 @@ export default function IntakePage() {
 
   return (
     <>
-      <header>
-        <h1>Manual observation</h1>
-        <p>
-          Enter an exact cumulative count and review its daily gain before
-          recording evidence.
-        </p>
-      </header>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      <AdminTitle
+        title="Manual observation"
+        description="Record the cumulative stream count for one recording."
+      />
+      <div className="ops-work-feedback">
+        {error && <Notice kind="error">{error}</Notice>}
+        {notice && <Notice kind="success">{notice}</Notice>}
+      </div>
       {!can("observations.read") ? (
-        <p role="alert">You do not have permission to inspect observations.</p>
+        <Notice kind="error">
+          You do not have permission to inspect observations.
+        </Notice>
       ) : (
-        <>
-          {options.loading && <p role="status">Loading recordings…</p>}
-          {options.error && <p role="alert">{String(options.error)}</p>}
-          <section className="ops-panel">
+        <div className="ops-work-split">
+          <Panel title="Observation details">
             <form
-              className="ops-actions"
+              className="ops-work-search"
               onSubmit={(event) => {
                 event.preventDefault();
-                setOffset(0);
+                changeRecordingPage(0);
                 setQuery(search.trim());
-                setRecording("");
-                setReview(null);
               }}
             >
-              <label>
-                Search recordings{" "}
+              <label className="ops-field">
+                <span>Search recordings</span>
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   maxLength={100}
+                  placeholder="Title or recording ID"
+                  disabled={busy}
                 />
               </label>
-              <button className="ops-button-secondary">Search</button>
-              {offset > 0 && (
-                <button
-                  type="button"
-                  className="ops-button-secondary"
-                  onClick={() => {
-                    setOffset(Math.max(0, offset - 30));
-                    setRecording("");
-                  }}
-                >
-                  Previous
-                </button>
-              )}
-              {options.data?.nextOffset != null && (
-                <button
-                  type="button"
-                  className="ops-button-secondary"
-                  onClick={() => {
-                    setOffset(options.data?.nextOffset ?? 0);
-                    setRecording("");
-                  }}
-                >
-                  Next
-                </button>
-              )}
+              <button className="ops-button-secondary" disabled={busy}>
+                Search
+              </button>
             </form>
             <form
               className="ops-form"
               onChange={() => setReview(null)}
               onSubmit={preview}
             >
-              <label>
-                Chart date{" "}
-                <input
-                  name="date"
-                  type="date"
-                  required
-                  value={day}
-                  onChange={(event) => {
-                    setDay(event.target.value);
-                    setOffset(0);
-                  }}
-                  list="known-observation-days"
-                />
-              </label>
-              <datalist id="known-observation-days">
-                {options.data?.dates.map((date) => (
-                  <option key={date} value={date} />
-                ))}
-              </datalist>
-              <label>
-                Recording{" "}
-                <select
-                  required
-                  value={recording}
-                  onChange={(event) => setRecording(event.target.value)}
-                >
-                  <option value="">Choose a recording</option>
-                  {options.data?.recordings.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.title} · {item.platform} · {item.externalId}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Cumulative lifetime streams{" "}
-                <input
-                  name="count"
-                  inputMode="numeric"
-                  pattern="0|[1-9][0-9]{0,18}"
-                  required
-                  aria-describedby="exact-count"
-                />
-              </label>
-              <p id="exact-count">
-                Use digits without separators. A first valid count establishes a
-                baseline.
-              </p>
-              <label>
-                Observed time (UTC){" "}
-                <input name="observed" type="datetime-local" required />
-              </label>
-              <label>
-                Source effective time (UTC, if different){" "}
-                <input name="effective" type="datetime-local" />
-              </label>
-              {options.data?.dataset === "fixture" ? (
-                <label>
-                  Counter series{" "}
-                  <input
-                    name="series"
-                    defaultValue="fictional-v1"
-                    required
-                    maxLength={128}
-                  />
-                </label>
-              ) : (
-                <label>
-                  Approved source{" "}
-                  <select name="authorization" required>
-                    <option value="">Choose approved rights</option>
-                    {selected?.authorizations.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.seriesKey}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                Private evidence reference{" "}
-                <input name="evidence" required maxLength={256} />
-              </label>
-              {can("observations.correct") && (
-                <label>
-                  <input name="replace" type="checkbox" /> Replace the selected
-                  observation after review
-                </label>
-              )}
-              {can("observations.write") ? (
-                <button className="ops-button" disabled={busy || !selected}>
-                  Preview observation
-                </button>
-              ) : (
-                <p role="status">Your access is read only.</p>
-              )}
-            </form>
-          </section>
-          {review && (
-            <section className="ops-panel">
-              <h2>Observation preview</h2>
-              <dl>
-                <dt>Status</dt>
-                <dd>{review.preview.status}</dd>
-                <dt>Previous selected cumulative count</dt>
-                <dd>
-                  {review.preview.previous
-                    ? `${review.preview.previous.count} on ${review.preview.previous.chartDate}`
-                    : "No prior count"}
-                </dd>
-                <dt>Daily gain</dt>
-                <dd>{review.preview.dailyDelta ?? "Unavailable"}</dd>
-              </dl>
-              {review.preview.warnings.length > 0 && (
-                <ul>
-                  {review.preview.warnings.map((item, index) => (
-                    <li key={`${item.code}-${index}`}>{item.message}</li>
-                  ))}
-                </ul>
-              )}
-              {review.preview.canConfirm && (
-                <form className="ops-form" onSubmit={confirm}>
-                  <label>
-                    Reason for the ledger{" "}
-                    <input name="reason" required maxLength={2048} />
+              <fieldset className="ops-work-group" disabled={busy}>
+                <legend>Recording and chart date</legend>
+                <div className="ops-work-selection">
+                  <label className="ops-field">
+                    <span>Chart date</span>
+                    <input
+                      name="date"
+                      type="date"
+                      required
+                      value={day}
+                      onChange={(event) => {
+                        setDay(event.target.value);
+                        setOffset(0);
+                      }}
+                      list="known-observation-days"
+                    />
                   </label>
-                  <button className="ops-button" disabled={busy}>
-                    Confirm observation
+                  <datalist id="known-observation-days">
+                    {options.data?.dates.map((date) => (
+                      <option key={date} value={date} />
+                    ))}
+                  </datalist>
+                  <label className="ops-field">
+                    <span>Recording</span>
+                    <select
+                      required
+                      value={recording}
+                      onChange={(event) => setRecording(event.target.value)}
+                    >
+                      <option value="">Choose a recording</option>
+                      {options.data?.recordings.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title} · {item.platform} · {item.externalId}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {options.loading && (
+                  <p className="ops-muted" role="status">
+                    Loading recordings…
+                  </p>
+                )}
+                {options.error && <Notice kind="error">{options.error}</Notice>}
+                {options.data &&
+                  !options.loading &&
+                  !options.data.recordings.length && (
+                    <p className="ops-muted">
+                      No recordings match these filters. Try a different chart
+                      date or search.
+                    </p>
+                  )}
+                {(offset > 0 || options.data?.nextOffset != null) && (
+                  <div className="ops-actions ops-work-pager">
+                    {offset > 0 && (
+                      <button
+                        type="button"
+                        className="ops-button-secondary"
+                        onClick={() =>
+                          changeRecordingPage(Math.max(0, offset - 30))
+                        }
+                      >
+                        Previous
+                      </button>
+                    )}
+                    {options.data?.nextOffset != null && (
+                      <button
+                        type="button"
+                        className="ops-button-secondary"
+                        onClick={() =>
+                          changeRecordingPage(options.data?.nextOffset ?? 0)
+                        }
+                      >
+                        Next
+                      </button>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+              <fieldset className="ops-work-group" disabled={busy}>
+                <legend>Count and evidence</legend>
+                <div className="ops-form-row">
+                  <div>
+                    <label className="ops-field">
+                      <span>Cumulative lifetime streams</span>
+                      <input
+                        name="count"
+                        inputMode="numeric"
+                        pattern="0|[1-9][0-9]{0,18}"
+                        required
+                        aria-describedby="exact-count"
+                      />
+                    </label>
+                    <p className="ops-work-hint" id="exact-count">
+                      Use digits without separators.
+                    </p>
+                  </div>
+                  <label className="ops-field">
+                    <span>Observed time (UTC)</span>
+                    <input name="observed" type="datetime-local" required />
+                  </label>
+                </div>
+                <div className="ops-form-row">
+                  {options.data?.dataset === "fixture" ? (
+                    <label className="ops-field">
+                      <span>Counter series</span>
+                      <input
+                        name="series"
+                        defaultValue="fictional-v1"
+                        required
+                        maxLength={128}
+                      />
+                    </label>
+                  ) : (
+                    <label className="ops-field">
+                      <span>Approved source</span>
+                      <select name="authorization" required>
+                        <option value="">Choose approved rights</option>
+                        {selected?.authorizations.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.seriesKey}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label className="ops-field">
+                    <span>Private evidence reference</span>
+                    <input name="evidence" required maxLength={256} />
+                  </label>
+                </div>
+                <details className="ops-work-disclosure">
+                  <summary>Specify a different source time</summary>
+                  <label className="ops-field">
+                    <span>Source effective time (UTC, if different)</span>
+                    <input name="effective" type="datetime-local" />
+                  </label>
+                </details>
+                {can("observations.correct") && (
+                  <label className="ops-check">
+                    <input name="replace" type="checkbox" /> Replace the
+                    selected observation after review
+                  </label>
+                )}
+              </fieldset>
+              <div className="ops-work-footer">
+                {can("observations.write") ? (
+                  <button className="ops-button" disabled={busy || !selected}>
+                    Preview observation
                   </button>
-                </form>
-              )}
-            </section>
-          )}
-        </>
+                ) : (
+                  <p className="ops-muted" role="status">
+                    Your access is read only.
+                  </p>
+                )}
+              </div>
+            </form>
+          </Panel>
+          <Panel className="ops-work-side">
+            <h2 ref={reviewHeading} tabIndex={-1} id="observation-preview">
+              Observation preview
+            </h2>
+            {!review ? (
+              <div className="ops-work-placeholder">
+                <strong>Review before saving</strong>
+                <p>
+                  The preview compares your count with the previous accepted
+                  reading. A first valid count establishes a baseline.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="ops-work-summary">
+                  <Status tone={review.preview.canConfirm ? "good" : "warning"}>
+                    {review.preview.status}
+                  </Status>
+                  <time dateTime={review.input.chartDate}>
+                    {review.input.chartDate}
+                  </time>
+                </div>
+                <dl className="ops-work-values">
+                  <div>
+                    <dt>Daily gain</dt>
+                    <dd>{review.preview.dailyDelta ?? "Unavailable"}</dd>
+                  </div>
+                  <div>
+                    <dt>Submitted cumulative count</dt>
+                    <dd>{review.input.count}</dd>
+                  </div>
+                  <div>
+                    <dt>Previous selected cumulative count</dt>
+                    <dd>
+                      {review.preview.previous
+                        ? `${review.preview.previous.count} on ${review.preview.previous.chartDate}`
+                        : "No prior count"}
+                    </dd>
+                  </div>
+                </dl>
+                {review.preview.warnings.length > 0 && (
+                  <div className="ops-work-issues">
+                    <h3>Review notes</h3>
+                    <ul>
+                      {review.preview.warnings.map((item, index) => (
+                        <li key={`${item.code}-${index}`}>{item.message}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {review.preview.canConfirm && (
+                  <form
+                    className="ops-form ops-work-approval"
+                    onSubmit={confirm}
+                  >
+                    <label className="ops-field">
+                      <span>Reason for the ledger</span>
+                      <input
+                        name="reason"
+                        required
+                        maxLength={2048}
+                        disabled={busy}
+                      />
+                    </label>
+                    <button className="ops-button" disabled={busy}>
+                      Confirm observation
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+          </Panel>
+        </div>
       )}
     </>
   );
