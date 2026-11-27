@@ -35,6 +35,9 @@ async function bootstrap() {
       dataset: auth.fixtures ? "fixture" : "authorized",
       origin: auth.origin,
       secure: auth.secure,
+      ...(auth.mailDirectory
+        ? { operatorMail: (mail) => localMail(auth.mailDirectory, mail) }
+        : {}),
     });
     app = await createApi({
       context,

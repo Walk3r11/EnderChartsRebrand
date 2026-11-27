@@ -79,6 +79,9 @@ try {
     const [identityOwner, identityApp] = provision(
       "endercharts_fixture_identity",
     );
+    const [phase5Owner, phase5App] = provision("endercharts_fixture_phase5");
+    env.DATABASE_PHASE5_TEST_URL = phase5Owner;
+    env.DATABASE_PHASE5_APP_TEST_URL = phase5App;
     env.DATABASE_PHASE4_TEST_URL = identityOwner;
     env.DATABASE_PHASE4_APP_TEST_URL = identityApp;
     pnpm(["--filter", "@endercharts/api", "test:integration"], env);
@@ -86,6 +89,25 @@ try {
       ...env,
       DATABASE_TEST_URL: identityApp,
     });
+    if (env.RUN_ADMIN_BROWSER === "1") {
+      const [browserOwner, browserApp] = provision(
+        "endercharts_fixture_phase5_browser",
+      );
+      pnpm(
+        [
+          "--filter",
+          "@endercharts/api",
+          "exec",
+          "node",
+          "integration/admin-browser.mjs",
+        ],
+        {
+          ...env,
+          DATABASE_PHASE5_BROWSER_TEST_URL: browserOwner,
+          DATABASE_PHASE5_BROWSER_APP_TEST_URL: browserApp,
+        },
+      );
+    }
   } else {
     pnpm(
       [

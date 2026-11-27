@@ -15,6 +15,12 @@ import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
+import { IntakeController } from "./admin/intake.js";
+import {
+  AcceptInvitationController,
+  OperatorInvitationsController,
+} from "./admin/invitations.js";
+import { OverviewController } from "./admin/overview.js";
 import { AccountController, UserAdminController } from "./accounts.js";
 import {
   CatalogAdminController,
@@ -101,6 +107,10 @@ class ApiModule {
             HealthController,
             AccountController,
             UserAdminController,
+            OperatorInvitationsController,
+            AcceptInvitationController,
+            OverviewController,
+            IntakeController,
             CatalogPublicController,
             CatalogAdminController,
             OwnedArtistController,

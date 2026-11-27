@@ -90,3 +90,9 @@ The identity migration adds Better Auth users, credential accounts, sessions, ex
 The migration leaves existing catalogue rows private until a curator publishes them. Catalogue publish and archive operations and access-state revocations serialize with chart writes via transaction advisory lock `524530003`. Publication requires elapsed cutoffs and public ranked subjects. Fixture database names may preserve separate Phase 3 test semantics. The authorized API mode uses source permissions and public visibility gates.
 
 Compose grants its `endercharts_app` login scoped runtime privileges automatically. A custom installation configures its low-privilege login by invoking `grant_endercharts_api_runtime(target_role::regrole)` with the migration owner. The runtime cannot create schema objects, execute the grant helper, mutate the immutable chart and activity ledgers, or update publication-head keys. Migration, backup and administrative access use separate operators and credentials. [HTTP permissions and contracts](API.md).
+
+## Phase 5 administrative records
+
+Phase 5 adds catalogue metadata, immutable observation-CSV rows, and an operator-owned batch ledger. Each batch is bound to a content digest, reports its audited outcome and transitions once from ready to committed. The commit takes the shared chart input lock, checks the runtime actor and reviewed input again, and writes the entire accepted batch and its audit event together.
+
+The invitation ledger stores token digests, issuer, expiry and completion or supersession timestamps. Claim consumes the invitation and creates the credential user under the shared lock. The existing runtime grant helper includes the Phase 5 tables, with column-scoped updates on staged state and invitations.

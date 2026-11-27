@@ -14,6 +14,7 @@ export type {
   Principal,
 } from "./permissions.js";
 export {
+  acceptLocalOperatorInvitation,
   bootstrapSuperAdministrator,
   provisionLocalUser,
 } from "./provision.js";

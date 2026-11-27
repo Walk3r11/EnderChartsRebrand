@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -16,6 +17,7 @@ import { z } from "zod";
 import {
   API_CONTEXT,
   type ApiContext,
+  type ApiTransaction,
   audit,
   date,
   found,
@@ -28,6 +30,35 @@ import {
   slug,
 } from "./context.js";
 import { ApiJsonBody, ApiOffsetPage } from "./openapi.js";
+import {
+  artistProfiles,
+  artworkRef,
+  normalizeProfiles,
+  normalizeReleaseLinks,
+  preserveReleaseAttributions,
+  publicTrackLink,
+  releaseMetadata,
+  requireUniqueArtistName,
+  requireUniqueTrackIdentity,
+  trackMetadata,
+} from "./admin/catalog-metadata.js";
+import {
+  artistCard,
+  artistDetail,
+  catalogSearch,
+  creditSearch,
+  familyCard,
+  familyDetail,
+  listArtists,
+  listFamilies,
+  listReleases,
+  listTracks,
+  releaseCard,
+  releaseDetail,
+  releaseView,
+  trackCard,
+  trackDetail,
+} from "./admin/catalog-queries.js";
 
 const visible = {
   get publishedAt() {
@@ -35,19 +66,6 @@ const visible = {
   },
   archivedAt: null,
 } as const;
-const artistCard = { id: true, slug: true, displayName: true } as const;
-const trackCard = { id: true, slug: true, title: true } as const;
-const familyCard = trackCard;
-const releaseCard = {
-  id: true,
-  slug: true,
-  title: true,
-  familyId: true,
-  kind: true,
-  edition: true,
-  releaseDate: true,
-} as const;
-
 const bio = z.string().trim().max(2_000).nullable();
 const isrc = z
   .string()
@@ -76,11 +94,17 @@ const artistNew = z.strictObject({
   slug,
   displayName: name,
   biography: bio.optional(),
+  profiles: artistProfiles.optional(),
+  artworkRef: artworkRef.optional(),
+  confirmDistinctName: z.boolean().optional(),
   publish: z.boolean().optional(),
 });
 const artistChanges = z.strictObject({
   displayName: name.optional(),
   biography: bio.optional(),
+  profiles: artistProfiles.optional(),
+  artworkRef: artworkRef.optional(),
+  confirmDistinctName: z.boolean().optional(),
   publish: z.literal(true).optional(),
   archive: z.literal(true).optional(),
 });
@@ -92,12 +116,16 @@ const trackNew = z.strictObject({
   slug,
   title: name,
   isrc: isrc.optional(),
+  ...trackMetadata,
+  confirmDistinctTrack: z.boolean().optional(),
   artistIds: ids.optional(),
   publish: z.boolean().optional(),
 });
 const trackChanges = z.strictObject({
   title: name.optional(),
   isrc: isrc.optional(),
+  ...trackMetadata,
+  confirmDistinctTrack: z.boolean().optional(),
   artistIds: ids.optional(),
   publish: z.literal(true).optional(),
   archive: z.literal(true).optional(),
@@ -119,6 +147,7 @@ const releaseNew = z.strictObject({
   kind: z.enum(["ALBUM", "EP", "SINGLE"]),
   edition: z.enum(["STANDARD", "DELUXE", "REISSUE", "OTHER"]).optional(),
   releaseDate: date.nullable().optional(),
+  ...releaseMetadata,
   artistIds: ids.optional(),
   tracks: listings.optional(),
   publish: z.boolean().optional(),
@@ -126,11 +155,49 @@ const releaseNew = z.strictObject({
 const releaseChanges = z.strictObject({
   title: name.optional(),
   releaseDate: date.nullable().optional(),
+  ...releaseMetadata,
   artistIds: ids.optional(),
   tracks: listings.optional(),
   publish: z.literal(true).optional(),
   archive: z.literal(true).optional(),
 });
+const releaseTrackPlacement = {
+  disc: z.number().int().min(1).max(20),
+  position: z.number().int().min(1).max(300),
+  primaryAttribution: z.boolean().optional(),
+};
+const registerRelease = releaseNew
+  .omit({ familyId: true, tracks: true })
+  .extend({
+    familyId: id.optional(),
+    newFamily: familyNew.optional(),
+    effectiveFrom: date.optional(),
+    tracks: z
+      .array(
+        z.union([
+          z.strictObject({ ...releaseTrackPlacement, trackId: id }),
+          z.strictObject({ ...releaseTrackPlacement, newTrack: trackNew }),
+        ]),
+      )
+      .min(1)
+      .max(100)
+      .refine(
+        (items) =>
+          new Set(items.map(({ disc, position }) => `${disc}:${position}`))
+            .size === items.length,
+      ),
+  })
+  .refine(({ familyId, newFamily }) => Boolean(familyId) !== Boolean(newFamily))
+  .refine(
+    ({ effectiveFrom, kind, releaseDate, tracks }) =>
+      !tracks.some(({ primaryAttribution }) => primaryAttribution) ||
+      Boolean(
+        effectiveFrom &&
+        releaseDate &&
+        effectiveFrom >= releaseDate &&
+        kind !== "SINGLE",
+      ),
+  );
 const platformAssociation = z.strictObject({
   trackId: id,
   platform: z.enum(["SPOTIFY", "SOUNDCLOUD"]),
@@ -179,7 +246,7 @@ function credits(artistIds: string[]) {
   return artistIds.map((artistId, index) => ({
     artistId,
     position: index + 1,
-    role: "primary",
+    role: index === 0 ? "primary" : "featured",
   }));
 }
 function trackListing(items: z.output<typeof listings>) {
@@ -189,14 +256,63 @@ function trackListing(items: z.output<typeof listings>) {
     trackNumber: position,
   }));
 }
-function releaseView<T extends { releaseDate: Date | null }>(value: T) {
-  return {
-    ...value,
-    releaseDate: value.releaseDate?.toISOString().slice(0, 10) ?? null,
-  };
-}
 function releaseDate(value: string | null | undefined) {
   return value ? new Date(`${value}T00:00:00.000Z`) : null;
+}
+
+async function registerTrack(
+  tx: ApiTransaction,
+  input: z.output<typeof trackNew>,
+) {
+  const {
+    artistIds = [],
+    confirmDistinctTrack,
+    publish,
+    releaseDate: released,
+    ...fields
+  } = input;
+  await requireUniqueTrackIdentity(tx, {
+    isrc: fields.isrc,
+    title: fields.title,
+    primaryArtist: artistIds[0],
+    confirmDistinct: confirmDistinctTrack,
+  });
+  return tx.track.create({
+    data: {
+      ...defined(fields),
+      ...temporal(publish),
+      releaseDate: releaseDate(released),
+      artistCredits: { create: credits(artistIds) },
+    },
+    select: trackCard,
+  });
+}
+
+type ReleaseInput = z.output<typeof releaseNew>;
+
+async function registerReleaseRecord(tx: ApiTransaction, input: ReleaseInput) {
+  const {
+    publish,
+    artistIds = [],
+    tracks = [],
+    releaseDate: released,
+    familyId,
+    spotifyUrl,
+    soundcloudUrl,
+    ...fields
+  } = input;
+  return tx.release.create({
+    data: {
+      ...defined(fields),
+      ...normalizeReleaseLinks(spotifyUrl, soundcloudUrl),
+      ...temporal(publish),
+      family: { connect: { id: familyId } },
+      releaseDate: releaseDate(released),
+      artistCredits: { create: credits(artistIds) },
+      trackListing: { create: trackListing(tracks) },
+    },
+    select: releaseCard,
+  });
 }
 
 @ApiTags("Public catalog")
@@ -374,40 +490,6 @@ export class CatalogPublicController {
   }
 }
 
-function publicTrackLink(
-  platform: string,
-  raw: string | null | undefined,
-): string | null {
-  if (!raw) return null;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
-  const hosts =
-    platform === "SPOTIFY"
-      ? ["open.spotify.com"]
-      : ["soundcloud.com", "www.soundcloud.com"];
-  if (
-    url.protocol !== "https:" ||
-    !hosts.includes(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.port
-  )
-    return null;
-  // SoundCloud private share links can carry access information in the path.
-  if (
-    platform === "SOUNDCLOUD" &&
-    url.pathname.split("/").filter(Boolean).length !== 2
-  )
-    return null;
-  url.search = "";
-  url.hash = "";
-  return url.href;
-}
-
 @ApiTags("Catalog administration")
 @ApiCookieAuth()
 @Controller("api/v1/admin/catalog")
@@ -443,13 +525,101 @@ export class CatalogAdminController {
     };
   }
 
+  @Get("artists")
+  @ApiOffsetPage()
+  @ApiQuery({ name: "q", required: false })
+  @ApiQuery({
+    name: "sort",
+    required: false,
+    enum: ["name", "name-desc", "recent"],
+  })
+  async artists(@Req() req: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(req, "catalog.read");
+    return listArtists(this.context.database, parse(catalogSearch, query));
+  }
+
+  @Get("artists/:id")
+  async artist(@Req() req: FastifyRequest, @Param("id") key: string) {
+    await this.context.authorize(req, "catalog.read");
+    return artistDetail(this.context.database, parse(id, key));
+  }
+
+  @Get("tracks")
+  @ApiOffsetPage()
+  @ApiQuery({ name: "q", required: false })
+  @ApiQuery({
+    name: "sort",
+    required: false,
+    enum: ["name", "name-desc", "recent"],
+  })
+  @ApiQuery({ name: "artistId", required: false })
+  async tracks(@Req() req: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(req, "catalog.read");
+    return listTracks(this.context.database, parse(creditSearch, query));
+  }
+
+  @Get("tracks/:id")
+  async track(@Req() req: FastifyRequest, @Param("id") key: string) {
+    await this.context.authorize(req, "catalog.read");
+    return trackDetail(this.context.database, parse(id, key));
+  }
+
+  @Get("release-families")
+  @ApiOffsetPage()
+  @ApiQuery({ name: "q", required: false })
+  @ApiQuery({
+    name: "sort",
+    required: false,
+    enum: ["name", "name-desc", "recent"],
+  })
+  async families(@Req() req: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(req, "catalog.read");
+    return listFamilies(this.context.database, parse(catalogSearch, query));
+  }
+
+  @Get("release-families/:id")
+  async family(@Req() req: FastifyRequest, @Param("id") key: string) {
+    await this.context.authorize(req, "catalog.read");
+    return familyDetail(this.context.database, parse(id, key));
+  }
+
+  @Get("releases")
+  @ApiOffsetPage()
+  @ApiQuery({ name: "q", required: false })
+  @ApiQuery({
+    name: "sort",
+    required: false,
+    enum: ["name", "name-desc", "recent"],
+  })
+  @ApiQuery({ name: "artistId", required: false })
+  async releases(@Req() req: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(req, "catalog.read");
+    return listReleases(this.context.database, parse(creditSearch, query));
+  }
+
+  @Get("releases/:id")
+  async release(@Req() req: FastifyRequest, @Param("id") key: string) {
+    await this.context.authorize(req, "catalog.read");
+    return releaseDetail(this.context.database, parse(id, key));
+  }
+
   @Post("artists")
   @ApiJsonBody(artistNew)
   createArtist(@Req() request: FastifyRequest, @Body() body: unknown) {
-    const { publish, ...data } = parse(artistNew, body);
+    const {
+      publish,
+      profiles = [],
+      confirmDistinctName,
+      ...data
+    } = parse(artistNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      await requireUniqueArtistName(tx, data.displayName, confirmDistinctName);
       const result = await tx.artist.create({
-        data: { ...defined(data), ...temporal(publish) },
+        data: {
+          ...defined(data),
+          ...temporal(publish),
+          socialProfiles: { create: normalizeProfiles(profiles) },
+        },
         select: artistCard,
       });
       await audit(tx, actor.id, "catalog.artist.create", "artist", result.id);
@@ -464,11 +634,33 @@ export class CatalogAdminController {
     @Param("id") raw: string,
     @Body() body: unknown,
   ) {
-    const { publish, archive, ...data } = parse(artistChanges, body);
+    const { publish, archive, profiles, confirmDistinctName, ...data } = parse(
+      artistChanges,
+      body,
+    );
+    const key = parse(id, raw);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      if (data.displayName)
+        await requireUniqueArtistName(
+          tx,
+          data.displayName,
+          confirmDistinctName,
+          key,
+        );
       const result = await tx.artist.update({
-        where: { id: parse(id, raw) },
-        data: { ...defined(data), ...temporal(publish, archive) },
+        where: { id: key },
+        data: {
+          ...defined(data),
+          ...temporal(publish, archive),
+          ...(profiles
+            ? {
+                socialProfiles: {
+                  deleteMany: {},
+                  create: normalizeProfiles(profiles),
+                },
+              }
+            : {}),
+        },
         select: artistCard,
       });
       await audit(tx, actor.id, "catalog.artist.update", "artist", result.id);
@@ -479,16 +671,9 @@ export class CatalogAdminController {
   @Post("tracks")
   @ApiJsonBody(trackNew)
   createTrack(@Req() request: FastifyRequest, @Body() body: unknown) {
-    const { publish, artistIds = [], ...data } = parse(trackNew, body);
+    const data = parse(trackNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
-      const result = await tx.track.create({
-        data: {
-          ...defined(data),
-          ...temporal(publish),
-          artistCredits: { create: credits(artistIds) },
-        },
-        select: trackCard,
-      });
+      const result = await registerTrack(tx, data);
       await audit(tx, actor.id, "catalog.track.create", "track", result.id);
       return result;
     });
@@ -501,13 +686,55 @@ export class CatalogAdminController {
     @Param("id") raw: string,
     @Body() body: unknown,
   ) {
-    const { publish, archive, artistIds, ...data } = parse(trackChanges, body);
+    const {
+      publish,
+      archive,
+      artistIds,
+      releaseDate: released,
+      confirmDistinctTrack,
+      ...data
+    } = parse(trackChanges, body);
+    const key = parse(id, raw);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      if (
+        data.title !== undefined ||
+        artistIds !== undefined ||
+        data.isrc !== undefined
+      ) {
+        const current = found(
+          await tx.track.findUnique({
+            where: { id: key },
+            select: {
+              title: true,
+              artistCredits: {
+                where: { position: 1 },
+                take: 1,
+                select: { artistId: true },
+              },
+            },
+          }),
+        );
+        await requireUniqueTrackIdentity(tx, {
+          isrc: data.isrc,
+          title: data.title ?? current.title,
+          primaryArtist:
+            artistIds === undefined
+              ? current.artistCredits[0]?.artistId
+              : artistIds[0],
+          confirmDistinct:
+            confirmDistinctTrack ??
+            (data.title === undefined && artistIds === undefined),
+          trackId: key,
+        });
+      }
       const result = await tx.track.update({
-        where: { id: parse(id, raw) },
+        where: { id: key },
         data: {
           ...defined(data),
           ...temporal(publish, archive),
+          ...(released === undefined
+            ? {}
+            : { releaseDate: releaseDate(released) }),
           ...(artistIds
             ? { artistCredits: { deleteMany: {}, create: credits(artistIds) } }
             : {}),
@@ -567,28 +794,91 @@ export class CatalogAdminController {
   @Post("releases")
   @ApiJsonBody(releaseNew)
   createRelease(@Req() request: FastifyRequest, @Body() body: unknown) {
-    const {
-      publish,
-      artistIds = [],
-      tracks = [],
-      releaseDate: released,
-      ...data
-    } = parse(releaseNew, body);
+    const input = parse(releaseNew, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
-      const { familyId, ...fields } = data;
-      const result = await tx.release.create({
-        data: {
-          ...defined(fields),
-          family: { connect: { id: familyId } },
-          ...temporal(publish),
-          releaseDate: releaseDate(released),
-          artistCredits: { create: credits(artistIds) },
-          trackListing: { create: trackListing(tracks) },
-        },
-        select: releaseCard,
-      });
+      const result = await registerReleaseRecord(tx, input);
       await audit(tx, actor.id, "catalog.release.create", "release", result.id);
       return releaseView(result);
+    });
+  }
+
+  @Post("releases/register")
+  @ApiJsonBody(registerRelease)
+  createCompleteRelease(@Req() req: FastifyRequest, @Body() body: unknown) {
+    const { familyId, newFamily, effectiveFrom, tracks, ...input } = parse(
+      registerRelease,
+      body,
+    );
+    return mutate(this.context, req, "catalog.write", async (tx, actor) => {
+      const family = newFamily
+        ? await tx.releaseFamily.create({
+            data: {
+              slug: newFamily.slug,
+              title: newFamily.title,
+              ...temporal(newFamily.publish),
+            },
+            select: { id: true },
+          })
+        : found(
+            await tx.releaseFamily.findFirst({
+              where: { id: familyId!, archivedAt: null },
+              select: { id: true },
+            }),
+          );
+      const placements = [];
+      const primaryTracks = new Set<string>();
+      for (const placement of tracks) {
+        const track =
+          "newTrack" in placement
+            ? await registerTrack(tx, {
+                ...placement.newTrack,
+                ...(placement.newTrack.artistIds !== undefined ||
+                input.artistIds === undefined
+                  ? {}
+                  : { artistIds: input.artistIds }),
+              })
+            : found(
+                await tx.track.findFirst({
+                  where: { id: placement.trackId, archivedAt: null },
+                  select: { id: true },
+                }),
+              );
+        placements.push({
+          trackId: track.id,
+          disc: placement.disc,
+          position: placement.position,
+        });
+        if (placement.primaryAttribution) primaryTracks.add(track.id);
+      }
+      const result = await registerReleaseRecord(tx, {
+        ...input,
+        familyId: family.id,
+        tracks: placements,
+      });
+      if (primaryTracks.size > 0) {
+        const starts = releaseDate(effectiveFrom);
+        if (!starts)
+          throw new BadRequestException("An attribution start is required");
+        await tx.releaseTrackAttribution.createMany({
+          data: [...primaryTracks].map((trackId) => ({
+            trackId,
+            familyId: family.id,
+            effectiveFrom: starts,
+          })),
+        });
+      }
+      await audit(
+        tx,
+        actor.id,
+        "catalog.release.register",
+        "release",
+        result.id,
+        {
+          familyId: family.id,
+          trackCount: String(placements.length),
+        },
+      );
+      return { ...releaseView(result), tracks: placements };
     });
   }
 
@@ -605,6 +895,8 @@ export class CatalogAdminController {
       artistIds,
       tracks,
       releaseDate: released,
+      spotifyUrl,
+      soundcloudUrl,
       ...data
     } = parse(releaseChanges, body);
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
@@ -613,6 +905,7 @@ export class CatalogAdminController {
         data: {
           ...defined(data),
           ...temporal(publish, archive),
+          ...normalizeReleaseLinks(spotifyUrl, soundcloudUrl),
           ...(released === undefined
             ? {}
             : { releaseDate: releaseDate(released) }),
@@ -625,6 +918,8 @@ export class CatalogAdminController {
         },
         select: releaseCard,
       });
+      if (tracks !== undefined || released !== undefined)
+        await preserveReleaseAttributions(tx, result.familyId);
       await audit(tx, actor.id, "catalog.release.update", "release", result.id);
       return releaseView(result);
     });
@@ -650,7 +945,7 @@ export class CatalogAdminController {
           externalId: value.externalId,
           ...(url ? { url } : {}),
         },
-        update: {},
+        update: url ? { url } : {},
         select: { id: true },
       });
       const result = await tx.trackRecordingAssignment.create({

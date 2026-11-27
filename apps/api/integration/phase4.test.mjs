@@ -409,9 +409,16 @@ test(
     );
     assert.equal(decisions.items[1].actor, operator.id);
 
+    const correctionReview = await operatorWrite(
+      adminChart(hot, "correction-preview"),
+      { fromDate: today, expectedEditionId: draft.editionId },
+      "POST",
+      200,
+    );
     const correction = {
       fromDate: today,
       expectedEditionId: draft.editionId,
+      expectedPreviewDigest: correctionReview.previewDigest,
       requestKey: `fictional-correct-${suffix}`,
       reason: "Fictional reviewed correction",
     };

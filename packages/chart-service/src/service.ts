@@ -25,10 +25,87 @@ export type PublicationApproval = {
   reason: string;
   requestKey: string;
   expectedEditionId: string | null;
+  expectedPreviewDigest?: string;
 };
 
 type ErrorCode =
   "invalid_input" | "not_found" | "conflict" | "publication_blocked";
+
+async function prepareCorrection(
+  transaction: ChartTransaction,
+  chart: ChartKey,
+  fromDate: string,
+  expectedEditionId: string,
+) {
+  const { days, published } = await transaction.loadTimeline(chart);
+  const editions = authoritative(published);
+  const anchor = editions.find((edition) => edition.date === fromDate);
+  if (!anchor) {
+    throw new ChartServiceError(
+      "not_found",
+      "Corrections require a published starting edition.",
+    );
+  }
+  if (anchor.id !== expectedEditionId) {
+    throw new ChartServiceError(
+      "conflict",
+      "The correction starting edition has changed.",
+    );
+  }
+
+  const suffix = editions.filter((edition) => edition.date >= fromDate);
+  const history = editions.filter((edition) => edition.date < fromDate);
+  const changes: PublicationItem[] = [];
+  const review: {
+    prior: AuthoritativeEdition;
+    candidate: StoredEdition;
+    blocked: boolean;
+  }[] = [];
+
+  for (const prior of suffix) {
+    const day = findDay(days, prior.date);
+    const candidate = makeCandidate(chart, day, days, history);
+    const blocked = !day.mayPublish || candidate.state !== "finalizable";
+    if (!blocked && candidate.inputDigest === prior.inputDigest) {
+      history.push(prior);
+      continue;
+    }
+
+    const replacement = await transaction.saveEdition(candidate);
+    review.push({ prior, candidate: replacement, blocked });
+    // Later positions depend on this date's authoritative rank history.
+    if (blocked) break;
+    if (!matchesCandidate(replacement, candidate)) {
+      throw new ChartServiceError(
+        "conflict",
+        "Stored correction candidate did not match its evidence.",
+      );
+    }
+    changes.push({
+      periodId: replacement.periodId,
+      editionId: replacement.id,
+      date: replacement.date,
+      state: "corrected",
+    });
+    history.push({ ...replacement, state: "corrected" });
+  }
+
+  const expectedHeads = suffix.map(({ periodId, id }) => ({
+    periodId,
+    editionId: id,
+  }));
+  const blockedDate =
+    review.find((item) => item.blocked)?.candidate.date ?? null;
+  return {
+    expectedHeads,
+    changes,
+    review,
+    blockedDate,
+    previewDigest: blockedDate
+      ? null
+      : digest({ chart, fromDate, expectedHeads, changes }),
+  };
+}
 
 export class ChartServiceError extends Error {
   constructor(
@@ -249,6 +326,9 @@ function commandFor(
     reason,
     expectedEditionId,
     selectedEditionId,
+    ...(approval.expectedPreviewDigest === undefined
+      ? {}
+      : { expectedPreviewDigest: approval.expectedPreviewDigest }),
   });
 
   return { kind, chartKey, fromDate, actor, reason, requestKey, requestDigest };
@@ -351,6 +431,17 @@ export class ChartService {
     });
   }
 
+  async previewCorrection(
+    chartKey: ChartKey,
+    fromDate: string,
+    expectedEditionId: string,
+  ) {
+    validateDate(fromDate);
+    return this.store.transaction((transaction) =>
+      prepareCorrection(transaction, chartKey, fromDate, expectedEditionId),
+    );
+  }
+
   async correct(
     chartKey: ChartKey,
     fromDate: string,
@@ -364,56 +455,37 @@ export class ChartService {
       const previous = await replay(transaction, command);
       if (previous) return previous;
 
-      const { days, published } = await transaction.loadTimeline(chartKey);
-      const editions = authoritative(published);
-      const anchor = editions.find((edition) => edition.date === fromDate);
-      if (!anchor) {
-        throw new ChartServiceError(
-          "not_found",
-          "Corrections require a published starting edition.",
-        );
-      }
-      if (approval.expectedEditionId !== anchor.id) {
+      if (approval.expectedEditionId === null) {
         throw new ChartServiceError(
           "conflict",
-          "The correction starting edition has changed.",
+          "A starting edition is required.",
+        );
+      }
+      const plan = await prepareCorrection(
+        transaction,
+        chartKey,
+        fromDate,
+        approval.expectedEditionId,
+      );
+      if (plan.blockedDate) {
+        throw new ChartServiceError(
+          "publication_blocked",
+          `Chart date ${plan.blockedDate} does not pass the launch publication checks.`,
+        );
+      }
+      if (
+        approval.expectedPreviewDigest !== undefined &&
+        approval.expectedPreviewDigest !== plan.previewDigest
+      ) {
+        throw new ChartServiceError(
+          "conflict",
+          "Correction inputs changed after review.",
         );
       }
 
-      const suffix = editions.filter((edition) => edition.date >= fromDate);
-      const history = editions.filter((edition) => edition.date < fromDate);
-      const changes: PublicationItem[] = [];
-
-      for (const head of suffix) {
-        const day = findDay(days, head.date);
-        const candidate = makeCandidate(chartKey, day, days, history);
-        assertFinalizable(candidate, day);
-        if (candidate.inputDigest === head.inputDigest) {
-          history.push(head);
-        } else {
-          const replacement = await transaction.saveEdition(candidate);
-          if (!matchesCandidate(replacement, candidate)) {
-            throw new ChartServiceError(
-              "conflict",
-              "Stored correction candidate did not match its evidence.",
-            );
-          }
-          changes.push({
-            periodId: replacement.periodId,
-            editionId: replacement.id,
-            date: replacement.date,
-            state: "corrected",
-          });
-          history.push({ ...replacement, state: "corrected" });
-        }
-      }
-
-      return transaction.publishBatch(changes, {
+      return transaction.publishBatch(plan.changes, {
         ...command,
-        expectedHeads: suffix.map((edition) => ({
-          periodId: edition.periodId,
-          editionId: edition.id,
-        })),
+        expectedHeads: plan.expectedHeads,
       });
     });
   }

@@ -59,6 +59,9 @@ importers:
       '@endercharts/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@endercharts/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       '@nestjs/common':
         specifier: 12.6.2
         version: 12.6.2(reflect-metadata@0.2.2)(rxjs@7.8.2)

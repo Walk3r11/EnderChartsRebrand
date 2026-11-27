@@ -39,6 +39,7 @@ export function openDatabase(url) {
 export async function openApiFixture(
   databaseUrl = appDatabaseUrl,
   label = "phase4",
+  { fixtureOwnerUrl, operatorMail } = {},
 ) {
   if (typeof databaseUrl === "string" && !databaseUrl.includes("://")) {
     label = databaseUrl;
@@ -49,7 +50,8 @@ export async function openApiFixture(
     ? "fixture"
     : "authorized";
   const owner = fixtureDatabase(
-    dataset === "fixture" ? ownerDatabaseUrl : chartOwnerDatabaseUrl,
+    fixtureOwnerUrl ??
+      (dataset === "fixture" ? ownerDatabaseUrl : chartOwnerDatabaseUrl),
   );
   assert.equal(runtime.host, owner.host);
   assert.equal(runtime.pathname, owner.pathname);
@@ -74,6 +76,7 @@ export async function openApiFixture(
     secure: false,
     identity,
     dataset,
+    ...(operatorMail ? { operatorMail } : {}),
   });
   const app = await createApi(
     {

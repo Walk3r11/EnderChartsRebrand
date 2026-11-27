@@ -1,4 +1,4 @@
-# Phase 4 HTTP API
+# EnderCharts HTTP API
 
 The Next.js application forwards same-origin requests under `/api/auth/` and `/api/v1/` to NestJS/Fastify. All browser commands that can change state require an exact `Origin` matching `AUTH_PUBLIC_ORIGIN`. GET responses from public routes contain only published catalogue or chart data. The application role uses a separate PostgreSQL login from the migration role.
 
@@ -67,10 +67,19 @@ Permissions are cumulative for staff roles. An Artist assignment is independent 
 | `/admin/observations/{authorizations,collection}` | POST a scoped manually approved source version or GET bounded collection status. |
 | `/admin/charts/:chart/{periods,generate,preview/:id,anomalies}` | POST a tracking period or generate a draft. GET an internal preview or anomaly page. |
 | `/admin/charts/:chart/publish` | POST date, candidate edition ID, request key, reason and optional expected current edition. |
-| `/admin/charts/:chart/correct` | POST start date, expected current edition, request key and reason to replay the affected suffix. |
+| `/admin/charts/:chart/correct` | POST start date, expected current edition, reviewed preview digest, request key and reason to replay the affected suffix. |
 | `/admin/users` and `/admin/users/:id` | GET bounded protected metadata and PATCH the disabled state. Disablement revokes all sessions. |
 | `/admin/users/:id/roles` and `/admin/users/:id/artist-ownership/:artistId` | PUT finite roles and explicit grants or set ownership. Changes are audited. Role changes revoke the target's sessions. |
 
 Publication uses the Phase 3 cutoff, coverage, evidence and stale-head checks. The body accepts no provisional override or supplied actor. Callers retry an identical request with the same request key and expected head. Sensitive changes are append-only in the audit or chart ledgers. PostgreSQL serializes permission, source, catalogue and chart writes with the same advisory lock so a revoked privilege cannot authorize a later commit.
 
 The REST API returns `{ "statusCode": 400, "message": "Invalid request" }` for validation failures. Other statuses include 401 for missing authentication, 403 for insufficient permission or origin, 404 for unknown or private resources, 409 for conflicts or stale input, 413 for payloads beyond 64 KiB, 422 for unpublishable editions and 429 for rate limits. Auth uses a small `{ "error": { "code": "...", "message": "..." } }` envelope and never includes credential material. The generated OpenAPI document is available at `/api/v1/openapi.json` in local and test environments. It describes JSON mutation bodies, bounded pagination, the session-cookie scheme, and authentication and public-chart representations. The operation tags identify public, account and administration routes. Other response fields are documented in the route tables. That route is disabled in staging and production. [Security and remaining launch gates](SECURITY.md).
+
+## Phase 5 administration
+
+- `GET /api/v1/admin/overview` returns bounded operational counts, verified-history totals, coverage, recent chart publications and safe audit summaries.
+- `GET /api/v1/admin/catalog/{artists,tracks,releases,release-families}` and resource detail routes give staff private catalogue reads. List filters are bounded. `POST /api/v1/admin/catalog/releases/register` registers the family, release, credits, existing and new tracks, track positions and requested effective attribution in one transaction.
+- `GET /api/v1/admin/intake/options` provides eligible recording and date choices. `POST /intake/preview` explains baseline, verified gain, gap, duplicate, conflict or quarantine; `POST /intake/confirm` requires the same evidence, preview key and a reason. These paths are under `/api/v1/admin`.
+- `/api/v1/admin/intake/imports` provides a static CSV template, an operator's own staged reports, and explicit dry-run and commit actions. CSV input is capped at 48 KiB and 250 rows. The transaction revalidates the reviewed input and current selections. Identical rows are skipped, and an invalid or stale batch leaves observations unchanged.
+- Under `/api/v1/admin/charts/:chart`, `GET /workbench` provides dates, approved methodology and revision history. `POST /correction-preview` constructs private immutable candidates and a preview digest. `POST /correct` and `POST /reviewed-correction` require that digest and the expected current edition. The shared transaction checks the full affected suffix before moving publication pointers.
+- `/api/v1/admin/users/invitations` lists and issues local operator invitations. The acceptance route consumes a single-use token from a JSON request. The local mailbox contains the invitation link, with its token in the fragment. Invited staff receive the chosen staff role. Publication and correction grants are managed separately.

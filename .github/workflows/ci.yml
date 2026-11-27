@@ -40,6 +40,8 @@ jobs:
         env:
           DATABASE_APP_TEST_EXPECT_CATALOG_WRITES: "1"
       - run: pnpm api:check
+        env:
+          RUN_ADMIN_BROWSER: "1"
       - name: Run chart integration against an isolated fixture database
         run: |
           docker compose exec -T postgres psql -U endercharts_bootstrap -d postgres -v ON_ERROR_STOP=1 \

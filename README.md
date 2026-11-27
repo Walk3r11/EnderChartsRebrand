@@ -1,6 +1,6 @@
 # EnderCharts
 
-EnderCharts includes a Next.js website, a NestJS/Fastify API, a BullMQ worker, and a PostgreSQL catalogue. The chart service computes both daily charts and maintains immutable observation and publication histories. Phase 4 adds the versioned public API, protected management routes, and Better Auth through a same-origin frontend proxy. [Roadmap](PLANS.md) · [API contract](docs/API.md) · [Approved methodology](docs/METHODOLOGY.md).
+EnderCharts includes a Next.js website, a NestJS/Fastify API, a BullMQ worker, and a PostgreSQL catalogue. The chart service computes both daily charts and maintains immutable observation and publication histories. The versioned public API and protected administration share Better Auth through a same-origin frontend proxy. [Roadmap](PLANS.md) · [API contract](docs/API.md) · [Approved methodology](docs/METHODOLOGY.md).
 
 ## Local setup
 
@@ -91,3 +91,40 @@ unset admin_password
 ```
 
 Send a JSON sign-in request to `http://127.0.0.1:3000/api/auth/sign-in/email` with that exact Origin and retain the returned cookie privately. Use the same invocation origin for management routes. Local mail fixtures can be enabled with `AUTH_FIXTURE_MAIL_DIRECTORY` pointing to an existing owner-only directory for host API processes. The sink writes mail only for `.test` recipients and each file has mode 0600. Delete fixture mail after use. Reset links support the API token exchange in this phase. The browser recovery screen and real mail delivery remain separate launch work. [API contract](docs/API.md) · [Security](docs/SECURITY.md).
+
+## Administration and native macOS preview
+
+For an existing native PostgreSQL and Redis setup, keep its current credentials and databases. From the canonical checkout, apply migrations and start the applications.
+
+```sh
+cd ~/Desktop/EnderCharts
+pnpm install --frozen-lockfile
+pnpm db:deploy
+pnpm dev
+```
+
+Open [the administration login](http://127.0.0.1:3000/admin). Stop the development applications with Control-C. Start and stop PostgreSQL and Redis with the service manager used for your installation. The Docker Compose instructions above remain available.
+
+For a fictional preview, use a separate loopback database named `endercharts_fixture_*` and configure `DATABASE_URL` for the restricted runtime login and `DIRECT_DATABASE_URL` for the migration login. Have the migration owner invoke `grant_endercharts_api_runtime` for the runtime login. Set `APP_ENV=local`, `ENDERCHARTS_FIXTURES=1`, a strong Better Auth secret, an exact loopback `AUTH_PUBLIC_ORIGIN`, and an authenticated loopback `QUEUE_REDIS_URL`. Keep the fixture settings in the owner-only, ignored file `.endercharts/phase5/preview.env`. For the separate preview use `WEB_PORT=3050`, `API_PORT=3051`, `WORKER_HEALTH_PORT=3052` and `AUTH_PUBLIC_ORIGIN=http://127.0.0.1:3050`.
+
+```sh
+pnpm build
+node --env-file=.endercharts/phase5/preview.env scripts/run-local.mjs pnpm db:deploy
+node --env-file=.endercharts/phase5/preview.env scripts/run-local.mjs pnpm admin:seed
+pnpm admin:preview
+```
+
+Open [the fictional administration preview](http://127.0.0.1:3050/admin). The seed requires an empty fixture catalogue. On an already seeded database, start directly with `pnpm admin:preview`. Control-C stops the preview applications. The independently managed PostgreSQL and Redis services keep their data.
+
+Provision the first local operator once with the existing bootstrap command. Use a fictional address and a password from your password manager. The prompt keeps the password out of the terminal transcript.
+
+```bash
+read -rs -p 'Development operator password: ' operator_password
+printf '\n'
+printf '%s' "$operator_password" | BOOTSTRAP_ADMIN_EMAIL=operator@endercharts.test \
+  BOOTSTRAP_ADMIN_NAME='Development Operator' BOOTSTRAP_LOCAL_VERIFIED=1 \
+  node --env-file=.endercharts/phase5/preview.env scripts/run-local.mjs pnpm auth:bootstrap
+unset operator_password
+```
+
+The admin navigation leads through Artists, Releases, Songs, Manual observation, CSV imports, Charts and Anomalies. For a new roster, register a tracking day in Charts, register a release and its tracks, associate recordings with an effective date, and select a baseline. Download the observation CSV template for adjacent days. Confirm the dry-run, generate each chart, review its exact edition ID and approve it. Published editions are available from the existing chart API. An authorized operator can then replace a selected observation with an audited decision and review the affected chart revisions before approving the correction. The seeded January 16 example shows how incomplete coverage blocks publication. [API contract](docs/API.md#phase-5-administration)

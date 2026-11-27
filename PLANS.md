@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–3 and authorized Phase 4. The canonical repository is the Desktop EnderCharts checkout. Phase 5 requires separate owner approval. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–4 and authorized Phase 5. The canonical checkout is available at `~/Desktop/EnderCharts`. Phase 6 requires separate owner approval. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -9,8 +9,8 @@ The owner approved Phases 1–3 and authorized Phase 4. The canonical repository
 | 1. Design and feasibility | Approved, with methodology revisions recorded | Document stack, boundaries, schemas, methodology, security, provider terms, operations, tests and native agent roles | Owner authorizes initial implementation and records methodology and data-rights gates |
 | 2. Monorepo and database | Owner approved. Hosted CI pending. | Establish pnpm/Turbo, strict TypeScript, web/API/worker skeletons, Compose, isolated PostgreSQL/Redis, migration role, environment example and CI. Smoke-test major version matrix. | Frozen install, lint/types/build, bootstrap from empty DB and smoke tests pass locally and in CI |
 | 3. Engine and history | Owner approved. Hosted CI pending. | Build pure chart engine, PostgreSQL observation/acceptance models, metric and edition revisions, deterministic ties and replay | Unit tests for baseline, gaps, corrections, release attribution and history pass. PostgreSQL tests prove concurrent idempotency and atomic updates. |
-| 4. API and identity | Implemented and independently verified locally. Hosted CI tracked below. | Implement validated public/admin REST, schema/OpenAPI, Better Auth through Fastify, permission checks, secure sessions and operator invitation | Full auth/role matrix and end-to-end session tests pass through the web/API proxy. Select managed fallback if Better Auth gate fails. |
-| 5. Admin and manual intake | Pending 3–4 | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
+| 4. API and identity | Owner approved. Local and hosted verification passed. | Implement validated public/admin REST, schema/OpenAPI, Better Auth through Fastify, permission checks, secure sessions and operator invitation | Full auth/role matrix and end-to-end session tests pass through the web/API proxy. Select managed fallback if Better Auth gate fails. |
+| 5. Admin and manual intake | Implemented. See the Phase 5 verification record. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
 | 6. Public website and history | Pending 3–5 contracts and brand direction | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
 | 7. Streaming automation and jobs | Pending 3–5 and per-source rights | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
 | 8. Object storage and artwork | Pending 4; can overlap 6–7 with agreed asset interface | Build R2 adapter, quarantine intake, claims, optimized variants, CDN promotion, revoke and private downloads | Authenticated upload verifies bytes, type, size, quota, immutable promotion, ownership and expiry. Test real R2 semantics on approved staging before launch. |
@@ -138,4 +138,31 @@ The Next.js same-origin proxy forwards the public and protected APIs to NestJS/F
 - Privacy requests enter an auditable intake path. Actual data export, deletion, retention, operator review and restoration safeguards need implementation before public registration. Public chart data requires separately authorized sources, including any future provider connection.
 - Measure history, archive, search and shared database lock contention during concurrent corrections, sign-in and reset under representative load. A public edge cache, streaming/provider activation and operational SLOs retain their separate gates.
 - Public chart history follows authoritative revisions. Before public release, confirm how withdrawal of a constituent track or album should affect published Ender 200 family totals and historical rank comparisons. Public correction notices use a standard explanation while operator evidence remains private.
-- For Phase 5, connect the management UI to these permissions and conflict contracts. Preserve explicit approval and status handling for import review, candidate preview, publication and correction. Entry into Phase 5 is pending owner approval. [Local demonstration](README.md#fictional-phase-4-api-demonstration).
+- For Phase 5, connect the management UI to these permissions and conflict contracts. Preserve explicit approval and status handling for import review, candidate preview, publication and correction. The owner authorized Phase 5 after verifying commit `03b6f3f` and [the Phase 4 hosted run](https://github.com/Walk3r11/EnderChartsRebrand/actions/runs/45809873920). [Local demonstration](README.md#fictional-phase-4-api-demonstration).
+
+## Phase 5 administration and manual intake
+
+The protected `/admin` area uses the Phase 4 session and permission matrix. Operators can manage artists, songs, recordings, releases and release families, register a release with its tracklist atomically, enter exact cumulative observations, dry-run and confirm bounded CSV batches, review coverage and publish chart revisions. Publication and correction use the existing chart engine and require their explicit grants. The correction endpoint binds approval to the reviewed edition IDs and heads. [Operator runbook](README.md#administration-and-native-macos-preview) · [API contract](docs/API.md#phase-5-administration)
+
+| Role | Contribution |
+| --- | --- |
+| Frontend | Protected routes, login, responsive navigation, overview, catalogue forms, user permissions and invitation acceptance. |
+| Backend | Catalogue search and validation, metadata, atomic release registration and catalogue integration tests. |
+| Streaming | UTC intake preview, the shared observation write transaction, CSV parser and staged import ledger, and retry and precision tests. |
+| Infrastructure | PostgreSQL validation and migration and permissions review. |
+| Assurance | Browser workflow and independent review of sensitive writes, session boundaries and accessibility. |
+| Controller | Chart workbench, reviewed corrections, invitation issuance and claim, fixture runtime, integration and verification. |
+
+The fictional seed creates 20 artists, 150 songs, 30 releases and 200 recordings. It stores 15 consecutive days of counts, publishes 14 dates per chart, and includes an incomplete day with quarantined evidence. The browser tests use their own disposable fixture database and run through the production Next.js bridge.
+
+### Verification record
+
+Local verification on 27 November 2026 passed 59 Vitest cases, 17 API integrations, four Phase 2 database tests, 11 Phase 3 results including the parent test, and four desktop and mobile foundation browser cases. Frozen installation, formatting, ESLint, strict TypeScript, Prisma validation, the production dependency audit, all application builds, and native HTTP and BullMQ smoke passed. The local Next.js production build used webpack after the local Turbopack build stalled.
+
+All three administration browser cases passed against the production standalone bridge. The full workflow created the catalogue, committed exact observations, published both charts, and approved their reviewed corrections. Assurance fixed a catalogue editor bug where a mutation response changed the selected record ID. The independent review found no confirmed critical or high-severity security findings.
+
+The clean and upgraded PostgreSQL schemas match Prisma. The Phase 4-to-5 upgrade preserved the authoritative edition, rank rows, selected observations, exact BIGINT counts and catalogue visibility. The [hosted checks](https://github.com/Walk3r11/EnderChartsRebrand/actions/workflows/ci.yml) run the full Linux Compose profile and the standalone administration browser workflow.
+
+### Phase 5 limits and next gate
+
+The CSV workflow accepts observation files. Catalogue registration uses validated forms and the atomic multi-track release workflow. Collection-job metrics become available with the Phase 7 collection system. Operator invitation delivery is limited to the protected local `.test` mailbox. Live rollout requires staff MFA, a production mail and recovery workflow, trusted HTTPS ingress and per-account throttling. Artwork uses the bundled fictional placeholder, with uploads and object storage scheduled for Phase 8. Representative release and lock-contention measurements remain launch gates. Phase 6 requires owner approval.

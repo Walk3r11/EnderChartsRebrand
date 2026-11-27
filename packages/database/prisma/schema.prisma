@@ -60,6 +60,9 @@ model Artist {
   publishedAt DateTime?         @map("published_at") @db.Timestamptz(3)
   ownerships  ArtistOwnership[]
 
+  artworkRef String? @map("artwork_ref")
+
+  @@index([displayName, id])
   @@index([publishedAt, id])
   @@map("artists")
 }
@@ -95,6 +98,11 @@ model Track {
   chartEntries        ChartEntry[]
   publishedAt         DateTime?                 @map("published_at") @db.Timestamptz(3)
 
+  releaseDate DateTime? @map("release_date") @db.Date
+  explicit Boolean?
+  artworkRef String? @map("artwork_ref")
+
+  @@index([title, id])
   @@index([isrc])
   @@index([relatedTrackId])
   @@index([publishedAt, id])
@@ -127,6 +135,7 @@ model ReleaseFamily {
 
   publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
 
+  @@index([title, id])
   @@index([publishedAt, id])
   @@map("release_families")
 }
@@ -146,6 +155,11 @@ model Release {
   artistCredits ReleaseArtistCredit[]
   publishedAt   DateTime?             @map("published_at") @db.Timestamptz(3)
 
+  spotifyUrl String? @map("spotify_url")
+  soundcloudUrl String? @map("soundcloud_url")
+  artworkRef String? @map("artwork_ref")
+
+  @@index([title, id])
   @@index([familyId, releaseDate])
   @@index([publishedAt, id])
   @@map("releases")
@@ -611,4 +625,48 @@ model AdminAuditEvent {
   @@index([entityType, entityId, createdAt])
   @@index([createdAt, id])
   @@map("admin_audit_events")
+}
+
+model StreamImportBatch {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId       String            @map("actor_id")
+  contentDigest String            @map("content_digest")
+  status        String
+  summary       Json
+  result        Json?
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  committedAt   DateTime?         @map("committed_at") @db.Timestamptz(3)
+  rows          StreamImportRow[]
+
+  @@unique([actorId, contentDigest])
+  @@index([actorId, createdAt])
+  @@index([status, createdAt])
+  @@map("stream_import_batches")
+}
+
+model StreamImportRow {
+  batchId    String            @map("batch_id") @db.Uuid
+  rowNumber  Int               @map("row_number")
+  report     Json
+  normalized Json?
+  batch      StreamImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([batchId, rowNumber])
+  @@map("stream_import_rows")
+}
+
+model OperatorInvitation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenDigest String    @unique @map("token_digest")
+  email       String
+  name        String
+  role        String
+  issuedBy    String    @map("issued_by")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([email, createdAt])
+  @@map("operator_invitations")
 }

@@ -30,6 +30,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { API_CONTEXT } from "../context.js";
 import type { ApiContext } from "../context.js";
 import { ApiCachedResponse, ApiJsonBody } from "../openapi.js";
+import { z } from "zod";
 import {
   asObject,
   bodyFields,
@@ -209,7 +210,10 @@ export class ChartHistoryController {
   }
 }
 
-function privateEdition(edition: StoredEdition) {
+function privateEdition(
+  edition: StoredEdition,
+  titles?: ReadonlyMap<string, string>,
+) {
   return {
     editionId: edition.id,
     chart: edition.chartKey,
@@ -219,9 +223,31 @@ function privateEdition(edition: StoredEdition) {
     items: edition.entries.map((entry) => ({
       rank: entry.rank,
       subjectId: entry.subjectId,
+      title: titles?.get(entry.subjectId) ?? null,
       ...rankStatistics(entry),
     })),
   };
+}
+
+async function editionTitles(
+  api: ApiContext,
+  key: ReturnType<typeof chartKey>,
+  editions: readonly StoredEdition[],
+) {
+  const subjects = [
+    ...new Set(
+      editions.flatMap(({ entries }) =>
+        entries.map(({ subjectId }) => subjectId),
+      ),
+    ),
+  ];
+  const where = { id: { in: subjects } };
+  const select = { id: true, title: true } as const;
+  const rows =
+    key === "ender-hot-100"
+      ? await api.database.track.findMany({ where, select })
+      : await api.database.releaseFamily.findMany({ where, select });
+  return new Map(rows.map(({ id, title }) => [id, title]));
 }
 
 function mapChartError(error: unknown): never {
@@ -295,6 +321,101 @@ function mapLedgerError(error: unknown): never {
 export class ChartAdminController {
   constructor(@Inject(API_CONTEXT) private readonly api: ApiContext) {}
 
+  @Get(":chart/workbench")
+  async workbench(
+    @Req() request: WebRequest,
+    @Param("chart") chart: string,
+    @Query("date") date: unknown,
+  ) {
+    await this.api.authorize(request, "charts.preview");
+    const key = chartKey(chart);
+    const selected = date === undefined ? null : dateValue(date);
+    const [row] = await this.api.database.$queryRaw<
+      {
+        title: string;
+        methodologies: { id: string; version: number; timeZone: string }[];
+        dates: string[];
+        revisions: {
+          id: string;
+          revision: number;
+          status: string;
+          isCurrent: boolean;
+          createdAt: string;
+        }[];
+      }[]
+    >`
+      SELECT c.name AS title,
+        coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.version DESC) FROM (
+          SELECT id, version, time_zone AS "timeZone" FROM methodology_versions
+          WHERE calendar_id = c.calendar_id AND approved_at <= statement_timestamp()
+          ORDER BY version DESC LIMIT 20
+        ) m), '[]'::jsonb) AS methodologies,
+        coalesce((SELECT jsonb_agg(d.date ORDER BY d.date DESC) FROM (
+          SELECT to_char(chart_date, 'YYYY-MM-DD') AS date FROM tracking_periods
+          WHERE calendar_id = c.calendar_id ORDER BY chart_date DESC LIMIT 90
+        ) d), '[]'::jsonb) AS dates,
+        coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.revision DESC) FROM (
+          SELECT e.id, e.revision, coalesce(pub.status, e.state) AS status,
+            (h.edition_id IS NOT NULL) AS "isCurrent", e.created_at AS "createdAt"
+          FROM chart_editions e
+          JOIN tracking_periods p ON p.id = e.period_id
+          LEFT JOIN chart_publications pub ON pub.edition_id = e.id
+          LEFT JOIN chart_publication_heads h ON h.edition_id = e.id
+          WHERE e.chart_definition_id = c.id AND p.chart_date = ${selected}::date
+          ORDER BY e.revision DESC LIMIT 50
+        ) r), '[]'::jsonb) AS revisions
+      FROM chart_definitions c WHERE c.key = ${key}
+    `;
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
+  @Post(":chart/correction-preview")
+  @HttpCode(200)
+  @ApiJsonBody(
+    z.strictObject({
+      fromDate: z.iso.date(),
+      expectedEditionId: z.uuid(),
+    }),
+  )
+  async previewCorrection(
+    @Req() request: WebRequest,
+    @Param("chart") chart: string,
+    @Body() input: unknown,
+  ) {
+    const principal = await this.api.authorize(request, "charts.preview");
+    const fields = bodyFields(input, ["fromDate", "expectedEditionId"]);
+    const store = createPostgresChartStore(
+      this.api.database,
+      this.api.dataset,
+      this.api.recheck(principal, "charts.preview"),
+    );
+    try {
+      const key = chartKey(chart);
+      const result = await new ChartService(store).previewCorrection(
+        key,
+        dateValue(fields.fromDate, "fromDate"),
+        uuid(fields.expectedEditionId, "expectedEditionId"),
+      );
+      const titles = await editionTitles(
+        this.api,
+        key,
+        result.review.flatMap(({ prior, candidate }) => [prior, candidate]),
+      );
+      return {
+        previewDigest: result.previewDigest,
+        blockedDate: result.blockedDate,
+        changes: result.review.map(({ prior, candidate, blocked }) => ({
+          prior: privateEdition(prior, titles),
+          candidate: privateEdition(candidate, titles),
+          blocked,
+        })),
+      };
+    } catch (error) {
+      return mapChartError(error);
+    }
+  }
+
   @Post(":chart/periods")
   @ApiJsonBody(chartRequests.methodologyPeriod)
   @Header("Cache-Control", "no-store")
@@ -349,11 +470,14 @@ export class ChartAdminController {
       this.api.recheck(principal, "charts.generate"),
     );
     try {
+      const key = chartKey(chart);
+      const edition = await new ChartService(store).generate(
+        key,
+        dateValue(fields.date),
+      );
       return privateEdition(
-        await new ChartService(store).generate(
-          chartKey(chart),
-          dateValue(fields.date),
-        ),
+        edition,
+        await editionTitles(this.api, key, [edition]),
       );
     } catch (error) {
       return mapChartError(error);
@@ -378,7 +502,10 @@ export class ChartAdminController {
     const edition = await store.transaction((tx) => tx.getEdition(editionId));
     if (!edition || edition.chartKey !== key)
       throw new NotFoundException("Chart edition not found.");
-    return privateEdition(edition);
+    return privateEdition(
+      edition,
+      await editionTitles(this.api, key, [edition]),
+    );
   }
 
   @Post(":chart/publish")
@@ -432,8 +559,12 @@ export class ChartAdminController {
     }
   }
 
-  @Post(":chart/correct")
-  @ApiJsonBody(chartRequests.correct)
+  @Post([":chart/correct", ":chart/reviewed-correction"])
+  @ApiJsonBody(
+    chartRequests.correct.extend({
+      expectedPreviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
+  )
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   async correct(
@@ -447,7 +578,16 @@ export class ChartAdminController {
       "requestKey",
       "reason",
       "expectedEditionId",
+      "expectedPreviewDigest",
     ]);
+    const expectedPreviewDigest = fields.expectedPreviewDigest;
+    if (
+      typeof expectedPreviewDigest !== "string" ||
+      !/^[a-f0-9]{64}$/.test(expectedPreviewDigest)
+    )
+      throw new BadRequestException(
+        "Review the exact correction candidate before publishing.",
+      );
     const store = createPostgresChartStore(
       this.api.database,
       this.api.dataset,
@@ -461,6 +601,7 @@ export class ChartAdminController {
           actor: principal.id,
           requestKey: bodyText(fields.requestKey, "requestKey", 128),
           reason: bodyText(fields.reason, "reason", 2048),
+          expectedPreviewDigest,
           expectedEditionId: uuid(
             fields.expectedEditionId,
             "expectedEditionId",

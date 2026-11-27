@@ -16,3 +16,5 @@ packages/database/src/generated/
 !.env.*.example
 *.pem
 *.key
+
+.endercharts/

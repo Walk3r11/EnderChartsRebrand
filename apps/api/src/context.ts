@@ -38,6 +38,11 @@ export interface ApiContext {
   origin: string;
   secure: boolean;
   identity: Identity;
+  operatorMail?: (mail: {
+    type: "operator-invitation";
+    email: string;
+    url: string;
+  }) => Promise<void>;
   authorize(
     request: RequestHeaders,
     permission: Permission,

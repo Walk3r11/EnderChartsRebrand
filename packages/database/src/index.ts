@@ -34,4 +34,10 @@ export async function checkDatabase(
   `;
   return result?.ready === true;
 }
-export { appendObservation, selectObservation } from "./phase3-observations.js";
+export {
+  appendObservation,
+  appendObservationInTransaction,
+  selectObservation,
+  selectObservationInTransaction,
+} from "./phase3-observations.js";
+export type { AppendObservationInput } from "./phase3-observations.js";
