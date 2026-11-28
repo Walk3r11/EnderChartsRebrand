@@ -1,0 +1,336 @@
+.collection-dashboard {
+  display: grid;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.collection-dashboard .ops-page-title,
+.collection-dashboard > .ops-panel + .ops-panel {
+  margin: 0;
+}
+
+.collection-dashboard :is(#collection-cycles, .collection-section) {
+  scroll-margin-top: 2rem;
+  min-width: 0;
+}
+
+.collection-fixture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  padding: 0.72rem 0.9rem;
+  background: color-mix(in srgb, var(--ops-accent) 7%, var(--ops-white));
+  border: 1px solid var(--ops-border);
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.collection-fixture span {
+  color: var(--ops-muted);
+}
+
+.collection-jumps,
+.collection-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.15rem;
+}
+
+.collection-jumps {
+  padding-block: 0.15rem 0.8rem;
+  border-bottom: 1px solid var(--ops-border);
+}
+
+.collection-jumps a,
+.collection-links a,
+.collection-text-link,
+.collection-fixture a {
+  color: var(--ops-accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-weight: 650;
+}
+
+.collection-cycles {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.15rem;
+}
+
+.collection-cycles > .ops-panel + .ops-panel {
+  margin: 0;
+}
+
+.collection-cycle-heading,
+.collection-row-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.collection-cycle-heading > time {
+  font-size: 1.3rem;
+  font-weight: 750;
+  color: var(--ops-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-coverage {
+  margin-block: 0.75rem 1rem;
+}
+
+.collection-coverage p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.65rem;
+}
+
+.collection-coverage strong {
+  color: var(--ops-accent-dark);
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+}
+
+.collection-coverage span {
+  color: var(--ops-muted);
+  font-size: 0.85rem;
+}
+
+.collection-coverage progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--ops-accent);
+}
+
+.collection-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.3rem), 1fr));
+  gap: 0.65rem 0.85rem;
+  margin-block: 0.8rem;
+}
+
+.collection-values dt {
+  color: var(--ops-muted);
+  font-size: 0.78rem;
+}
+
+.collection-values dd {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.collection-provider {
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--ops-border);
+  border-radius: 12px;
+}
+
+.collection-row-heading :is(h2, h3, h4) {
+  margin: 0;
+}
+
+.collection-reason {
+  color: var(--ops-muted);
+  font-size: 0.82rem;
+}
+
+.collection-provider .ops-button-secondary {
+  margin-top: 0.7rem;
+}
+
+.collection-schedules,
+.collection-job-list,
+.collection-chart-coverage {
+  padding: 0;
+  margin-block: 0.85rem 0;
+  list-style: none;
+}
+
+.collection-schedules li,
+.collection-job-list li,
+.collection-chart-coverage li {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--ops-border);
+}
+
+.collection-schedules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.collection-schedules strong,
+.collection-schedules .ops-muted {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.collection-filters,
+.collection-action-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.55rem;
+  margin-block: 0.85rem;
+}
+
+.collection-action-form {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.collection-action-form .ops-field {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.collection-job-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  align-items: start;
+  gap: 0.6rem;
+}
+
+.collection-job-identity {
+  display: flex;
+  align-items: start;
+  column-gap: 0.45rem;
+}
+
+.collection-job-identity input {
+  margin: 0.22rem 0 0;
+}
+
+.collection-job-identity > div,
+.collection-job-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18rem;
+}
+
+.collection-job-row span:not(.ops-status) {
+  color: var(--ops-muted);
+  font-size: 0.82rem;
+}
+
+.collection-id {
+  color: var(--ops-muted);
+  font-size: 0.78rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.collection-investigation {
+  margin-block: 0.7rem 0.15rem;
+  padding: clamp(0.65rem, 2vw, 1rem);
+  background: var(--ops-bg);
+  border: 1px solid var(--ops-border);
+  border-radius: 12px;
+}
+
+.collection-history,
+.collection-observations,
+.collection-job-actions,
+.collection-pager,
+.collection-selection {
+  margin-block-start: 0.75rem;
+}
+
+.collection-history .ops-table-wrap,
+.collection-observations .ops-table-wrap {
+  margin-top: 0.45rem;
+  background: var(--ops-white);
+}
+
+.collection-observations summary {
+  cursor: pointer;
+  color: var(--ops-accent-dark);
+  font-weight: 680;
+}
+
+.collection-links {
+  margin-top: 0.85rem;
+}
+
+.collection-dialog {
+  width: min(calc(100% - 2rem), 31rem);
+  margin: auto;
+  padding: 1.15rem;
+  color: var(--ops-text);
+  background: var(--ops-white);
+  border: 1px solid var(--ops-border);
+  border-radius: 14px;
+}
+
+.collection-dialog::backdrop {
+  background: rgb(15 30 24 / 56%);
+}
+
+.collection-dialog .ops-actions {
+  justify-content: end;
+}
+
+.collection-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 55rem) {
+  .collection-provider-grid,
+  .collection-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .collection-filters button {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 37rem) {
+  .collection-cycles,
+  .collection-provider-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .collection-job-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .collection-job-identity {
+    grid-column: 1 / -1;
+  }
+
+  .collection-job-row > button {
+    justify-self: start;
+  }
+
+  .collection-schedules li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .collection-schedules li button {
+    justify-self: start;
+  }
+}

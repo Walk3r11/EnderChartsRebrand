@@ -88,3 +88,21 @@ The REST API returns `{ "statusCode": 400, "message": "Invalid request" }` for v
 - `/api/v1/admin/intake/imports` provides a static CSV template, an operator's own staged reports, and explicit dry-run and commit actions. CSV input is capped at 48 KiB and 250 rows. The transaction revalidates the reviewed input and current selections. Identical rows are skipped, and an invalid or stale batch leaves observations unchanged.
 - Under `/api/v1/admin/charts/:chart`, `GET /workbench` provides dates, approved methodology and revision history. `POST /correction-preview` constructs private immutable candidates and a preview digest. `POST /correct` and `POST /reviewed-correction` require that digest and the expected current edition. The shared transaction checks the full affected suffix before moving publication pointers.
 - `/api/v1/admin/users/invitations` lists and issues local operator invitations. The acceptance route consumes a single-use token from a JSON request. The local mailbox contains the invitation link, with its token in the fragment. Invited staff receive the chosen staff role. Publication and correction grants are managed separately.
+
+## Phase 7 collection and jobs
+
+All paths below begin with `/api/v1/admin/collection`. Responses are private and use `no-store`. The server checks permissions on every request and verifies sessions and grants again in mutations. Changes require same-origin requests and an explicit `confirmed: true`.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /` | Current and upcoming cycles, versioned schedules, queue and dispatch metrics, provider status and coverage. |
+| `GET /jobs` | Bounded list filtered by status, provider, chart date and kind. Offset range 0–9999, limit 1–50. |
+| `GET /jobs/:id` | Job scope, available actions, attempts and redacted dispatch details. |
+| `POST /request` | Bring forward eligible materialized fixture jobs for an active chart date or a selected recording. |
+| `POST /jobs/retry` | Retry one to twenty eligible failures atomically. Preserves job identity, recorded attempts and provider backoff. |
+| `POST /jobs/:id/cancel` | Cancel an unclaimed scheduled, queued or retrying job. |
+| `POST /providers/:key/pause` and `/resume` | Control fictional collection in a fixture. Live providers cannot be activated through the API. |
+| `POST /schedules` and `POST /schedules/:id/pause` and `/resume` | Configure the current approved calendar version in a fixture and supersede prior schedules without changing tracked dates. |
+| `GET /authorizations` and `POST /authorizations/:id/revoke` | Inspect scoped authorization dates and record revocation of a source permission. Evidence references stay private. |
+
+Staff reads use `collection.read`. Administrator job actions use `collection.manage`. Provider, schedule and authorization controls require recent `sources.manage`. Reports return exact UTC instants, the chart date, safe status codes and permitted scope identifiers. Raw provider content and credentials stay outside the API. A wake or retry without eligible work returns 409. All privileged actions write a transactional audit event.

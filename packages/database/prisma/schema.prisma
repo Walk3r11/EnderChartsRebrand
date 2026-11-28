@@ -202,6 +202,7 @@ model PlatformRecording {
 
   authorizations SourceAuthorizationVersion[]
   snapshotSlots  SnapshotSlot[]
+  collectionJobs CollectionJob[]
 
   @@unique([platform, externalId])
   @@unique([id, platform])
@@ -231,22 +232,25 @@ model ChartCalendar {
   chartDefinitions    ChartDefinition[]
   methodologyVersions MethodologyVersion[]
 
-  boundaries TrackingBoundary[]
-  periods    TrackingPeriod[]
+  boundaries          TrackingBoundary[]
+  periods             TrackingPeriod[]
+  collectionSchedules CollectionSchedule[]
 
   @@map("chart_calendars")
 }
 
 model ChartDefinition {
-  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  key        String         @unique
-  name       String
-  subject    ChartSubject
-  cadence    ChartCadence   @default(DAILY)
-  rankLimit  Int            @map("rank_limit")
-  calendarId String         @map("calendar_id") @db.Uuid
-  calendar   ChartCalendar  @relation(fields: [calendarId], references: [id], onDelete: Restrict)
-  editions   ChartEdition[]
+  id                       String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                      String                    @unique
+  name                     String
+  subject                  ChartSubject
+  cadence                  ChartCadence              @default(DAILY)
+  rankLimit                Int                       @map("rank_limit")
+  calendarId               String                    @map("calendar_id") @db.Uuid
+  calendar                 ChartCalendar             @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  editions                 ChartEdition[]
+  collectionJobs           CollectionJob[]
+  publicationRevalidations PublicationRevalidation[]
 
   @@index([calendarId])
   @@map("chart_definitions")
@@ -263,8 +267,9 @@ model MethodologyVersion {
   approvedAt                  DateTime?     @map("approved_at") @db.Timestamptz(3)
   calendar                    ChartCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
 
-  provisionalPolicy Json?            @map("provisional_policy")
-  periods           TrackingPeriod[]
+  provisionalPolicy  Json?               @map("provisional_policy")
+  periods            TrackingPeriod[]
+  collectionSchedule CollectionSchedule?
 
   @@unique([calendarId, id])
   @@unique([calendarId, version])
@@ -281,6 +286,7 @@ model TrackingBoundary {
   openingPeriods TrackingPeriod[] @relation("OpeningBoundary")
   closingPeriods TrackingPeriod[] @relation("ClosingBoundary")
   snapshotSlots  SnapshotSlot[]
+  collectionRuns CollectionRun[]
 
   @@unique([calendarId, id])
   @@unique([calendarId, boundaryDate])
@@ -299,6 +305,7 @@ model TrackingPeriod {
   openingBoundary      TrackingBoundary   @relation("OpeningBoundary", fields: [calendarId, openingBoundaryId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
   closingBoundary      TrackingBoundary   @relation("ClosingBoundary", fields: [calendarId, closingBoundaryId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
   editions             ChartEdition[]
+  collectionRun        CollectionRun?
 
   @@unique([calendarId, chartDate])
   @@index([calendarId, methodologyVersionId])
@@ -322,17 +329,19 @@ model ReleaseTrackAttribution {
 }
 
 model SourceAuthorizationVersion {
-  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  recordingId String            @map("recording_id") @db.Uuid
-  source      String
-  seriesKey   String            @map("series_key")
-  validFrom   DateTime          @map("valid_from") @db.Timestamptz(3)
-  validUntil  DateTime?         @map("valid_until") @db.Timestamptz(3)
-  approvedBy  String            @map("approved_by")
-  evidenceRef String            @map("evidence_ref")
-  mayPublish  Boolean           @default(false) @map("may_publish")
-  recording   PlatformRecording @relation(fields: [recordingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  snapshots   StreamSnapshot[]
+  id             String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordingId    String                      @map("recording_id") @db.Uuid
+  source         String
+  seriesKey      String                      @map("series_key")
+  validFrom      DateTime                    @map("valid_from") @db.Timestamptz(3)
+  validUntil     DateTime?                   @map("valid_until") @db.Timestamptz(3)
+  approvedBy     String                      @map("approved_by")
+  evidenceRef    String                      @map("evidence_ref")
+  mayPublish     Boolean                     @default(false) @map("may_publish")
+  recording      PlatformRecording           @relation(fields: [recordingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  snapshots      StreamSnapshot[]
+  collectionJobs CollectionJob[]
+  revocation     CollectionSourceRevocation?
 
   @@index([recordingId, source, seriesKey, validFrom])
   @@map("source_authorization_versions")
@@ -370,6 +379,7 @@ model StreamSnapshot {
   slot             SnapshotSlot                @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   authorization    SourceAuthorizationVersion? @relation(fields: [authorizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   decisions        SnapshotDecision[]
+  collectionJobs   CollectionJob[]
 
   @@unique([id, slotId])
   @@unique([source, sourceKey])
@@ -413,6 +423,7 @@ model ChartEdition {
   period            TrackingPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   entries           ChartEntry[]
   publication       ChartPublication?
+  collectionJobs    CollectionJob[]
 
   @@unique([chartDefinitionId, periodId, id])
   @@unique([chartDefinitionId, periodId, revision])
@@ -440,21 +451,22 @@ model ChartEntry {
 }
 
 model ChartPublication {
-  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  chartDefinitionId String                 @map("chart_definition_id") @db.Uuid
-  periodId          String                 @map("period_id") @db.Uuid
-  editionId         String                 @map("edition_id") @db.Uuid
-  previousEditionId String?                @map("previous_edition_id") @db.Uuid
+  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  chartDefinitionId String                   @map("chart_definition_id") @db.Uuid
+  periodId          String                   @map("period_id") @db.Uuid
+  editionId         String                   @map("edition_id") @db.Uuid
+  previousEditionId String?                  @map("previous_edition_id") @db.Uuid
   status            String
-  requestKey        String                 @unique @map("request_key")
+  requestKey        String                   @unique @map("request_key")
   actor             String
   reason            String
-  publishedAt       DateTime               @default(now()) @map("published_at") @db.Timestamptz(3)
-  edition           ChartEdition           @relation(fields: [chartDefinitionId, periodId, editionId], references: [chartDefinitionId, periodId, id], onDelete: Restrict, onUpdate: Restrict)
-  priorPublication  ChartPublication?      @relation("PublicationHistory", fields: [chartDefinitionId, periodId, previousEditionId], references: [chartDefinitionId, periodId, editionId], onDelete: Restrict, onUpdate: Restrict)
-  laterPublications ChartPublication[]     @relation("PublicationHistory")
+  publishedAt       DateTime                 @default(now()) @map("published_at") @db.Timestamptz(3)
+  edition           ChartEdition             @relation(fields: [chartDefinitionId, periodId, editionId], references: [chartDefinitionId, periodId, id], onDelete: Restrict, onUpdate: Restrict)
+  priorPublication  ChartPublication?        @relation("PublicationHistory", fields: [chartDefinitionId, periodId, previousEditionId], references: [chartDefinitionId, periodId, editionId], onDelete: Restrict, onUpdate: Restrict)
+  laterPublications ChartPublication[]       @relation("PublicationHistory")
   heads             ChartPublicationHead[]
   outbox            ChartOutbox?
+  revalidation      PublicationRevalidation?
 
   @@unique([chartDefinitionId, periodId, editionId])
   @@index([chartDefinitionId, periodId, previousEditionId])
@@ -481,12 +493,14 @@ model ChartPublicationRequest {
 }
 
 model ChartOutbox {
-  publicationId String           @id @map("publication_id") @db.Uuid
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  attemptCount  Int              @default(0) @map("attempt_count")
-  nextAttemptAt DateTime         @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
-  dispatchedAt  DateTime?        @map("dispatched_at") @db.Timestamptz(3)
-  publication   ChartPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  publicationId   String           @id @map("publication_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  attemptCount    Int              @default(0) @map("attempt_count")
+  nextAttemptAt   DateTime         @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  dispatchedAt    DateTime?        @map("dispatched_at") @db.Timestamptz(3)
+  failedAt        DateTime?        @map("failed_at") @db.Timestamptz(3)
+  lastFailureCode String?          @map("last_failure_code")
+  publication     ChartPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@map("chart_outbox")
 }
@@ -669,4 +683,157 @@ model OperatorInvitation {
 
   @@index([email, createdAt])
   @@map("operator_invitations")
+}
+
+model CollectionSchedule {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calendarId           String             @map("calendar_id") @db.Uuid
+  methodologyVersionId String             @map("methodology_version_id") @db.Uuid
+  enabled              Boolean            @default(false)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  calendar             ChartCalendar      @relation(fields: [calendarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  methodology          MethodologyVersion @relation(fields: [calendarId, methodologyVersionId], references: [calendarId, id], onDelete: Restrict, onUpdate: Restrict)
+  runs                 CollectionRun[]
+
+  @@unique([calendarId, methodologyVersionId])
+  @@map("collection_schedules")
+}
+
+model CollectionProvider {
+  key                     String          @id
+  status                  String          @default("disabled")
+  requestsPerMinute       Int             @default(60) @map("requests_per_minute")
+  concurrency             Int             @default(2)
+  maxAttempts             Int             @default(4) @map("max_attempts")
+  backoffUntil            DateTime?       @map("backoff_until") @db.Timestamptz(3)
+  consecutiveAuthFailures Int             @default(0) @map("consecutive_auth_failures")
+  rateWindowAt            DateTime?       @map("rate_window_at") @db.Timestamptz(3)
+  rateWindowCount         Int             @default(0) @map("rate_window_count")
+  lastSuccessAt           DateTime?       @map("last_success_at") @db.Timestamptz(3)
+  updatedAt               DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  jobs                    CollectionJob[]
+
+  @@map("collection_providers")
+}
+
+model CollectionRun {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scheduleId       String             @map("schedule_id") @db.Uuid
+  periodId         String             @unique @map("period_id") @db.Uuid
+  boundaryId       String             @map("boundary_id") @db.Uuid
+  chartDate        DateTime           @map("chart_date") @db.Date
+  windowOpensAt    DateTime           @map("window_opens_at") @db.Timestamptz(3)
+  windowClosesAt   DateTime           @map("window_closes_at") @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  rosterCapturedAt DateTime?          @map("roster_captured_at") @db.Timestamptz(3)
+  completedAt      DateTime?          @map("completed_at") @db.Timestamptz(3)
+  schedule         CollectionSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  period           TrackingPeriod     @relation(fields: [periodId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  boundary         TrackingBoundary   @relation(fields: [boundaryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  jobs             CollectionJob[]
+  events           CollectionOutbox[]
+
+  @@index([scheduleId, chartDate])
+  @@index([boundaryId])
+  @@index([windowClosesAt, completedAt])
+  @@map("collection_runs")
+}
+
+model CollectionJob {
+  id              String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId           String                      @map("run_id") @db.Uuid
+  kind            String
+  providerKey     String?                     @map("provider_key")
+  recordingId     String?                     @map("recording_id") @db.Uuid
+  authorizationId String?                     @map("authorization_id") @db.Uuid
+  chartKey        String?                     @map("chart_key")
+  status          String                      @default("scheduled")
+  requestKey      String                      @unique @map("request_key")
+  attemptCount    Int                         @default(0) @map("attempt_count")
+  availableAt     DateTime                    @default(now()) @map("available_at") @db.Timestamptz(3)
+  leaseToken      String?                     @map("lease_token") @db.Uuid
+  leaseExpiresAt  DateTime?                   @map("lease_expires_at") @db.Timestamptz(3)
+  scheduledAt     DateTime                    @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  startedAt       DateTime?                   @map("started_at") @db.Timestamptz(3)
+  finishedAt      DateTime?                   @map("finished_at") @db.Timestamptz(3)
+  failureCode     String?                     @map("failure_code")
+  observationId   String?                     @map("observation_id") @db.Uuid
+  editionId       String?                     @map("edition_id") @db.Uuid
+  metricVersion   String?                     @map("metric_version")
+  sourceVersion   String?                     @map("source_version")
+  updatedAt       DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  run             CollectionRun               @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  provider        CollectionProvider?         @relation(fields: [providerKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  recording       PlatformRecording?          @relation(fields: [recordingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   SourceAuthorizationVersion? @relation(fields: [authorizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  chart           ChartDefinition?            @relation(fields: [chartKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  observation     StreamSnapshot?             @relation(fields: [observationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  edition         ChartEdition?               @relation(fields: [editionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attempts        CollectionAttempt[]
+  events          CollectionOutbox[]
+
+  @@unique([runId, recordingId])
+  @@unique([runId, chartKey])
+  @@index([status, availableAt, id])
+  @@index([runId, kind, status])
+  @@index([providerKey, status, availableAt])
+  @@index([scheduledAt, id])
+  @@map("collection_jobs")
+}
+
+model CollectionAttempt {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId      String        @map("job_id") @db.Uuid
+  number     Int
+  startedAt  DateTime      @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime?     @map("finished_at") @db.Timestamptz(3)
+  outcome    String?
+  retryAt    DateTime?     @map("retry_at") @db.Timestamptz(3)
+  job        CollectionJob @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([jobId, number])
+  @@index([startedAt, jobId])
+  @@map("collection_attempts")
+}
+
+model CollectionOutbox {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventKey        String         @unique @map("event_key")
+  kind            String
+  jobId           String?        @map("job_id") @db.Uuid
+  runId           String?        @map("run_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  nextAttemptAt   DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  attemptCount    Int            @default(0) @map("attempt_count")
+  dispatchedAt    DateTime?      @map("dispatched_at") @db.Timestamptz(3)
+  failedAt        DateTime?      @map("failed_at") @db.Timestamptz(3)
+  lastFailureCode String?        @map("last_failure_code")
+  job             CollectionJob? @relation(fields: [jobId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  run             CollectionRun? @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([jobId])
+  @@index([runId])
+  @@map("collection_outbox")
+}
+
+model CollectionSourceRevocation {
+  authorizationId String                     @id @map("authorization_id") @db.Uuid
+  revokedAt       DateTime                   @default(now()) @map("revoked_at") @db.Timestamptz(3)
+  actorId         String                     @map("actor_id")
+  reason          String
+  authorization   SourceAuthorizationVersion @relation(fields: [authorizationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("collection_source_revocations")
+}
+
+model PublicationRevalidation {
+  publicationId String           @id @map("publication_id") @db.Uuid
+  chartKey      String           @map("chart_key")
+  fromDate      DateTime         @map("from_date") @db.Date
+  processedAt   DateTime         @default(now()) @map("processed_at") @db.Timestamptz(3)
+  publication   ChartPublication @relation(fields: [publicationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  chart         ChartDefinition  @relation(fields: [chartKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([chartKey, fromDate])
+  @@map("publication_revalidations")
 }

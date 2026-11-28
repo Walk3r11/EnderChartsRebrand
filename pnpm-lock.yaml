@@ -59,6 +59,9 @@ importers:
       '@endercharts/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@endercharts/streaming-providers':
+        specifier: workspace:*
+        version: link:../../packages/streaming-providers
       '@endercharts/validation':
         specifier: workspace:*
         version: link:../../packages/validation
@@ -132,9 +135,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@endercharts/chart-service':
+        specifier: workspace:*
+        version: link:../../packages/chart-service
       '@endercharts/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@endercharts/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@endercharts/streaming-providers':
+        specifier: workspace:*
+        version: link:../../packages/streaming-providers
       bullmq:
         specifier: 5.81.6
         version: 5.81.6
@@ -184,6 +196,18 @@ importers:
         version: 7.10.1(@types/node@24.19.4)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
 
   packages/shared-types: {}
+
+  packages/streaming-providers:
+    dependencies:
+      '@endercharts/database':
+        specifier: workspace:*
+        version: link:../database
+      '@endercharts/validation':
+        specifier: workspace:*
+        version: link:../validation
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/ui:
     devDependencies:

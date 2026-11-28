@@ -37,7 +37,11 @@ export function createCommandRedis(url: string): Redis {
   });
 }
 
-export function log(level: "info" | "error", event: string): void {
+export function log(
+  level: "info" | "error",
+  event: string,
+  correlation?: { jobId: string; attempt: number },
+): void {
   const output = level === "error" ? process.stderr : process.stdout;
   output.write(
     JSON.stringify({
@@ -45,6 +49,7 @@ export function log(level: "info" | "error", event: string): void {
       level,
       service: "worker",
       event,
+      ...correlation,
     }) + "\n",
   );
 }

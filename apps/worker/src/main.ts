@@ -1,6 +1,7 @@
 import { readWorkerConfig } from "@endercharts/config";
 import { Worker, type RedisClient } from "bullmq";
 import { Redis } from "ioredis";
+import { startCollectionRuntime } from "./collection-runtime.js";
 import { createHealthServer, createReadinessCheck } from "./health.js";
 import {
   createCommandRedis,
@@ -26,6 +27,13 @@ function start(): void {
       prefix: config.queue.prefix,
     },
   );
+  const collection = config.collection
+    ? startCollectionRuntime({
+        ...config.collection,
+        queue: config.queue,
+        concurrency: config.concurrency,
+      })
+    : null;
   let stopping = false;
   let processorListening = false;
   let blockingRedis: RedisClient | undefined;
@@ -36,7 +44,8 @@ function start(): void {
       worker.isRunning() &&
       workerRedis.status === "ready" &&
       blockingRedis?.status === "ready" &&
-      probeRedis.status === "ready",
+      probeRedis.status === "ready" &&
+      (collection?.isReady() ?? true),
     async () => {
       try {
         return await probeRedis.ping();
@@ -69,7 +78,11 @@ function start(): void {
     const closeServer = new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
-    void Promise.allSettled([closeServer, worker.close()]).then((results) => {
+    void Promise.allSettled([
+      closeServer,
+      worker.close(),
+      collection?.close(),
+    ]).then((results) => {
       workerRedis.disconnect();
       probeRedis.disconnect();
       clearTimeout(deadline);

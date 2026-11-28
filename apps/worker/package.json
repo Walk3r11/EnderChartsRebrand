@@ -11,12 +11,16 @@
     "dev": "tsx watch --exclude \"**/node_modules/**\" src/main.ts",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "smoke": "node dist/smoke.js"
+    "test": "vitest run --dir test",
+    "smoke": "node dist/smoke.js",
+    "test:integration": "node --test integration/phase7.test.mjs"
   },
   "dependencies": {
     "@endercharts/config": "workspace:*",
     "bullmq": "5.81.6",
-    "ioredis": "5.11.1"
+    "ioredis": "5.11.1",
+    "@endercharts/chart-service": "workspace:*",
+    "@endercharts/database": "workspace:*",
+    "@endercharts/streaming-providers": "workspace:*"
   }
 }

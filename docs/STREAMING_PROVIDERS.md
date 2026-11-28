@@ -66,3 +66,14 @@ Build administrator manual entry and a normalized CSV import against a common ob
 - Approve an audio-only Spotify metric or a clearly disclosed Spotify metric that includes music video streams where supplied. Verify the approved field for the catalog before beginning live baselines.
 - Approve the tracking timezone, cutoff, permitted observation latency, and late or revised data policy after evaluating actual platform and creator reporting cadence.
 - Approve who submits and reviews manual data, archive and takedown requirements for provider-derived values, and the budget for staff time, Artist Pro, and any partner feed. Production automation depends on permission scope, representative pilot evidence, and recorded operational limits.
+
+## Phase 7 implementation status
+
+| Source | Runtime state | Remaining gate |
+| --- | --- | --- |
+| Spotify standard Web API | Disabled | The track schema does not provide the exact required count. A separately approved source needs scope, versioned count semantics, retention and derived publication rights. [Track reference](https://developer.spotify.com/documentation/web-api/reference/get-track) · [Developer Policy](https://developer.spotify.com/policy). |
+| SoundCloud API | Disabled | The documented `playback_count` is a 64-bit integer. Verify entitlements, hidden counts, freshness and written rights for retention, derived rankings and public display before activation. [Official schema](https://raw.githubusercontent.com/soundcloud/api/master/openapi/api.yaml) · [API terms](https://developers.soundcloud.com/docs/api/terms-of-use/). |
+| Manual and CSV | Available to authorized operators | Confirm the per-recording permission and applicable counter semantics in each production use. |
+| Synthetic fixture | Available in an isolated local fixture | No real provider activity. The pilot simulation measures the configured workload and records conditional operational behavior. |
+
+The provider contract preserves decimal strings through normalization. It distinguishes unavailable and hidden counts, stale observations, denied permissions, authentication, permanent failure and transient failure. A real provider must supply a lossless response parser, bounded request transport and approved endpoints and credentials before activation. Provider quotes, real quota headroom and operating costs remain unknown.

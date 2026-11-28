@@ -83,25 +83,27 @@ function integer(
 function databaseConfig(
   env: Environment,
   requiresTls: boolean,
+  service: "api" | "worker" = "api",
 ): DatabaseConfig {
+  const prefix = service === "worker" ? "WORKER_" : "";
   return {
     url: urlValue(
       env,
-      "DATABASE_URL",
+      prefix + "DATABASE_URL",
       ["postgres:", "postgresql:"],
       requiresTls,
     ),
-    maxConnections: integer(env, "DATABASE_POOL_MAX", 5, 1, 100),
+    maxConnections: integer(env, prefix + "DATABASE_POOL_MAX", 5, 1, 100),
     connectionTimeoutMs: integer(
       env,
-      "DATABASE_CONNECT_TIMEOUT_MS",
+      prefix + "DATABASE_CONNECT_TIMEOUT_MS",
       2_000,
       100,
       60_000,
     ),
     statementTimeoutMs: integer(
       env,
-      "DATABASE_STATEMENT_TIMEOUT_MS",
+      prefix + "DATABASE_STATEMENT_TIMEOUT_MS",
       3_000,
       100,
       120_000,
@@ -153,10 +155,33 @@ export function readApiConfig(env: Environment) {
 export function readWorkerConfig(env: Environment) {
   const appEnv = serviceEnvironment(env);
   const requiresTls = appEnv === "production" || appEnv === "staging";
+  const queue = queueConfig(env, requiresTls);
+  const fixture = env.ENDERCHARTS_FIXTURES === "1";
+  const database =
+    env.WORKER_DATABASE_URL !== undefined
+      ? databaseConfig(env, requiresTls, "worker")
+      : null;
+  if (database) {
+    if (!env.QUEUE_PREFIX || !new URL(queue.url).password)
+      throw new Error(
+        "Collection requires authenticated Redis and an explicit queue namespace",
+      );
+    if (
+      fixture &&
+      (requiresTls ||
+        !/^\/endercharts_fixture_[a-z0-9_]+$/.test(
+          new URL(database.url).pathname,
+        ))
+    )
+      throw new Error(
+        "Fixture collection requires an isolated local fixture database",
+      );
+  }
   return {
     host: listenHost(env),
     port: integer(env, "WORKER_HEALTH_PORT", 3002, 1, 65_535),
-    queue: queueConfig(env, requiresTls),
+    queue,
+    collection: database ? { database, fixture } : null,
     concurrency: integer(env, "WORKER_CONCURRENCY", 2, 1, 50),
     shutdownTimeoutMs: integer(
       env,

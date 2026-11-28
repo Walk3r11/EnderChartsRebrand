@@ -17,6 +17,7 @@ const moderatorPermissions = [
 ] as const;
 const administratorPermissions = [
   "catalog.write",
+  "collection.manage",
   "observations.write",
   "observations.correct",
   "charts.generate",

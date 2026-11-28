@@ -108,3 +108,18 @@ PUBLIC_TEST_ORIGIN=http://127.0.0.1:3060 \
 ```
 
 The separate configuration checks desktop and mobile against the production standalone web build, including chart pagination, current and corrected editions, missing dates, empty output, catalogue browsing, search, exact histories, keyboard focus and guest denial. Without the empty origin the two empty-state cases are skipped. Stop the empty preview after verification.
+
+## Phase 7 collection acceptance
+
+Use the [collection preview runbook](../README.md#collection-and-jobs-preview) to allocate fresh PostgreSQL and authenticated Redis fixture state. Run the tests with a restricted runtime role. Keep the queue integration prefix unique and disposable. For direct schema tests, supply owner, API and worker logins in `DATABASE_PHASE7_TEST_URL`, `DATABASE_PHASE7_APP_TEST_URL` and `DATABASE_PHASE7_WORKER_TEST_URL`.
+
+| Command | Scope |
+| --- | --- |
+| `pnpm test --env-mode=loose --force` | Provider normalization, exact counts, bounded retry policy, scheduler rules and existing workspace and auth cases. |
+| `pnpm api:check` | Phase 4 through 7 API and identity checks, with a separately provisioned database for collection permissions. |
+| `node --test packages/database/test/phase7-schema.integration.test.mjs` | Dedicated PostgreSQL worker privilege, relational constraint and source revocation checks. |
+| `pnpm collection:integration` | Real Redis and PostgreSQL, concurrent schedulers and workers, queue transport failure, lost delivery, lease replay and idempotency, retry timing, in-flight pause, expiry, private generation, operator publication and correction. |
+| `pnpm collection:pilot` | Deterministic 14-day simulated workload with exact counts, quotas, missing and stale readings, timing and coverage. Zero external provider requests. |
+| `pnpm --filter @endercharts/web exec playwright test --config playwright.collection.config.ts` | Isolated desktop and mobile collection access, keyboard behavior, filtering and job inspection. Set the loopback origin and fictional operator credentials in private test environment variables. |
+
+Run the existing public, admin, chart-service and database suites separately. Compare runtime and simulated latency with explicit labels. Deployment capacity, external quota behavior and recovery targets require controlled measurements with real approved sources.

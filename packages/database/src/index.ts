@@ -20,6 +20,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseClient {
     connectionString: options.url,
     max: options.maxConnections,
     connectionTimeoutMillis: options.connectionTimeoutMs,
+    // Pin Prisma's timestamp decoder to the server connection's UTC TimeZone.
+    options: "-c timezone=UTC",
     // A client deadline works with both direct and transaction-pooled endpoints.
     query_timeout: options.statementTimeoutMs,
   });

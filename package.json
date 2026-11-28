@@ -32,7 +32,10 @@
     "auth:bootstrap": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api auth:bootstrap",
     "api:integration": "node --env-file-if-exists=.env scripts/run-local.mjs pnpm --filter @endercharts/api test:integration",
     "api:demo": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs demo",
-    "api:check": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs check"
+    "api:check": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs check",
+    "collection:preview": "node --env-file=.endercharts/phase7/preview.env scripts/admin-preview.mjs",
+    "collection:pilot": "pnpm --filter @endercharts/streaming-providers pilot:simulate",
+    "collection:integration": "pnpm --filter @endercharts/worker test:integration"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 is implemented and awaits owner acceptance. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized Phase 7, which is implemented and awaits acceptance. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -11,8 +11,8 @@ The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 is 
 | 3. Engine and history | Owner approved. Hosted CI pending. | Build pure chart engine, PostgreSQL observation/acceptance models, metric and edition revisions, deterministic ties and replay | Unit tests for baseline, gaps, corrections, release attribution and history pass. PostgreSQL tests prove concurrent idempotency and atomic updates. |
 | 4. API and identity | Owner approved. Local and hosted verification passed. | Implement validated public/admin REST, schema/OpenAPI, Better Auth through Fastify, permission checks, secure sessions and operator invitation | Full auth/role matrix and end-to-end session tests pass through the web/API proxy. Select managed fallback if Better Auth gate fails. |
 | 5. Admin and manual intake | Owner approved. Administration redesign verified locally. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
-| 6. Public website and history | Implemented and verified locally. Owner acceptance pending. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
-| 7. Streaming automation and jobs | Pending 3–5 and per-source rights | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
+| 6. Public website and history | Implemented, verified and pushed. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
+| 7. Streaming automation and jobs | Implemented and verified with isolated fixtures. Owner acceptance and real source rights pending. | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
 | 8. Object storage and artwork | Pending 4; can overlap 6–7 with agreed asset interface | Build R2 adapter, quarantine intake, claims, optimized variants, CDN promotion, revoke and private downloads | Authenticated upload verifies bytes, type, size, quota, immutable promotion, ownership and expiry. Test real R2 semantics on approved staging before launch. |
 | 9. Security, load and readiness | Pending feature completion | Independent review of authorization, data integrity, provider metadata and operations. Run browser/accessibility, query analysis, representative load, failure recovery and restore drills. | Critical gates pass, remaining risks signed off and measured operating targets documented with evidence. |
 | 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
@@ -196,3 +196,38 @@ The public publication has a separate editorial layout with current chart leader
 ### Phase 6 limits and approval gate
 
 Phase 6 uses fictional data and placeholder artwork. Verified gains are visible. Lifetime snapshot presentation requires confirmed display rights. Managed ingress, production access and recovery, load and restore drills, durable post-publication invalidation and licensed data remain launch dependencies. Phase 7 requires separate owner authorization.
+
+## Phase 7 streaming automation and jobs
+
+The native preview has a protected collection dashboard, versioned UTC schedules, frozen recording rosters and durable PostgreSQL jobs. Real BullMQ workers execute the synthetic provider with a shared quota, bounded retries and recoverable leases. Accepted candidates go through the manual and CSV observation planner and immutable writers. The worker prepares private chart candidates for both definitions. The existing explicit publication and correction gates remain in force.
+
+| Role | Contribution |
+| --- | --- |
+| Streaming | Provider contract, exact decimal count normalization, deterministic adapter and 14-day pilot, shared intake and retry policies. |
+| Infrastructure | Additive Prisma migration, worker credentials and grants, clean and upgrade verification, constraint and revocation race tests. |
+| Backend | Protected schedule/provider and job controls, audit, source revocation, projections and OpenAPI. |
+| Frontend | Collection cycles and coverage, provider readiness, job filters, attempt and failure detail, authorized actions, desktop and mobile verification. |
+| Assurance | Independent timing, authorization, privilege and delivery review. Rechecked the restricted worker rights. |
+| Controller | Worker orchestration, outbox and reconciliation, process credentials and timezone pin, real queue fixture, preview, integration and regression verification. |
+
+### Verification on 29 November 2026
+
+| Gate | Verified result |
+| --- | --- |
+| Workspace | Frozen install, formatting, ESLint, strict TypeScript, Prisma validation, production builds and production dependency audit passed. The native Next.js build used webpack. |
+| Tests | 76 Vitest cases and 3 web model tests passed. The API passed 22 integrations, including 4 dedicated collection checks. The existing database and chart-service suites passed 4 and 11 results respectively. The dedicated Phase 7 PostgreSQL suite passed 4 checks. |
+| Migration | Seven migrations applied on a clean database and an upgrade from Phase 6. The upgrade retained a Phase 6 catalogue row. Prisma schema diffs were empty. Processor and API login privileges were verified separately. |
+| Real queue | Five reported results including the parent passed on native PostgreSQL and authenticated Redis. Two workers shared a quota. The suite checked duplicate and lost delivery, retry and poison recovery, interrupted leases, source revocation, in-flight pause, stale and hidden values, exact counts, candidate preparation, an explicit correction, and revalidation receipts. The verifier stopped a real fixture worker process after lease commit and before persistence. It also induced a failed queue acknowledgement after persistence and confirmed that redelivery did not duplicate evidence. |
+| Browsers | 4 collection, 8 public, 4 foundation and 3 existing administration cases passed, including mobile and keyboard navigation. |
+| Linux Compose | The isolated Linux app profile built, applied all seven migrations, passed all five service health checks and processed a real BullMQ smoke job. Its default worker profile ran the health queue. The full collection scenario ran on native PostgreSQL and Redis. |
+| Native runtime | All 5 health endpoints and a real BullMQ smoke job passed. The Phase 5 and 6 previews keep separate databases, listeners and matching builds. The retained manual intake and corrected public chart both passed a direct check. |
+
+Independent assurance identified an in-flight pause gap, exhausted dispatch that could strand a job, and Vitest discovering the Node integration suite. The fixes add a locked persistence recheck, an inspectable and retryable failure, and a dedicated test entry point. A real restricted-role intake test also found a timestamp decoding difference on a database with a non-UTC default. PostgreSQL sessions now pin UTC.
+
+### Pilot, operating limits and approval
+
+`pnpm collection:pilot` simulated 14 UTC days for 10 fictional tracks and 13 recordings. The model produced 182 expected counters, 209 attempts, 166 local quota deferrals, 14 simulated 429s, 28 retry recoveries, 95 successful observations, 86 comparable adjacent counter pairs and 2 regressions for review. The virtual six-per-minute quota produced a p95 first-request lag of 120,291 ms. External request count was zero. Provider latency, publication readiness, operating cost and real quota capacity require a separate approved pilot.
+
+Spotify and SoundCloud remain disabled. Publication outbox receipts measure dispatch delay. Public content continues to revalidate at origin, with managed edge invalidation and propagation measurement deferred until an edge cache is approved. Production provisioning and rollout remain separate approval decisions. Phase 8 requires separate owner authorization. Begin its design review with operator asset ownership, quarantine and approved display permissions. Keep asset processing separate from collection and chart publications, and exercise restore and withdrawal before enabling public assets.
+
+[Native collection preview](README.md#collection-and-jobs-preview) · [Provider capability and rights](docs/STREAMING_PROVIDERS.md#phase-7-implementation-status) · [Verification instructions](docs/TESTING.md#phase-7-collection-acceptance)

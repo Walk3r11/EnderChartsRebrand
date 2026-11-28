@@ -23,6 +23,42 @@ describe("service configuration", () => {
     });
   });
 
+  it("uses a separate TLS connection and explicit authenticated namespace for collection", () => {
+    const fixtures = {
+      APP_ENV: "test",
+      ENDERCHARTS_FIXTURES: "1",
+      WORKER_DATABASE_URL:
+        "postgresql://example-worker:fixture@localhost/endercharts_fixture_sample",
+      QUEUE_REDIS_URL: "redis://example-user:fixture@localhost:6379",
+      QUEUE_PREFIX: "phase7-test",
+    };
+    expect(readWorkerConfig(fixtures).collection).toMatchObject({
+      fixture: true,
+      database: { url: fixtures.WORKER_DATABASE_URL },
+    });
+    expect(() =>
+      readWorkerConfig({
+        ...fixtures,
+        QUEUE_REDIS_URL: "redis://localhost:6379",
+      }),
+    ).toThrow(/authenticated Redis/);
+    expect(() =>
+      readWorkerConfig({
+        ...fixtures,
+        WORKER_DATABASE_URL: "postgresql://localhost/ordinary",
+      }),
+    ).toThrow(/isolated local fixture/);
+    expect(() =>
+      readWorkerConfig({
+        APP_ENV: "staging",
+        QUEUE_PREFIX: "staging-jobs",
+        QUEUE_REDIS_URL: "rediss://example-worker:fixture@localhost:6379",
+        WORKER_DATABASE_URL:
+          "postgresql://example-worker@localhost/endercharts?sslmode=require",
+      }),
+    ).toThrow(/WORKER_DATABASE_URL must enable verified TLS/);
+  });
+
   it("rejects invalid values without revealing credential material", () => {
     expect(() =>
       readApiConfig({ DATABASE_URL: "invalid-sensitive-value" }),

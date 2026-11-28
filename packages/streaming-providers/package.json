@@ -1,0 +1,30 @@
+{
+  "name": "@endercharts/streaming-providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./intake": {
+      "types": "./dist/intake.d.ts",
+      "default": "./dist/intake.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "pilot:simulate": "node fixtures/pilot.mjs"
+  },
+  "dependencies": {
+    "@endercharts/database": "workspace:*",
+    "@endercharts/validation": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "dist"
+  ]
+}

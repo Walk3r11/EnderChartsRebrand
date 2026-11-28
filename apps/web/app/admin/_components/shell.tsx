@@ -35,6 +35,11 @@ const areas: { label: string; destinations: Destination[] }[] = [
         label: "CSV imports",
         permission: "observations.read",
       },
+      {
+        href: "/admin/collection",
+        label: "Collection & jobs",
+        permission: "collection.read",
+      },
     ],
   },
   {

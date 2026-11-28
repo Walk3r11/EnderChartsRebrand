@@ -72,3 +72,9 @@ The schema in `packages/config` validates the variables required by the service 
 4. Record measured recovery point and elapsed recovery time, verify user-facing charts and authorization, resume scheduling, and document data loss or partial history before closing the incident. Exercise a restore drill in staging before launch and on an agreed cadence thereafter. Include Redis loss and single-service rollback scenarios as separate drills.
 
 [Database design](DATABASE.md) · [Security architecture](SECURITY.md) · [Testing strategy](TESTING.md)
+
+## Phase 7 operation and recovery
+
+`WORKER_DATABASE_URL` enables the collection dispatcher and scheduler. Omit it for the health queue profile. The collection worker uses its own connection and pool settings, including `WORKER_DATABASE_POOL_MAX` and `WORKER_DATABASE_STATEMENT_TIMEOUT_MS`. Grant only `grant_endercharts_worker_runtime` to that role. Keep `DIRECT_DATABASE_URL` with migration tooling. The local preview launch supplies application credentials only to the API and worker credentials only to the worker. Use `PREVIEW_APP_ROOT` and `PREVIEW_WEB_ROOT` for an older preview whose database must stay on its existing schema.
+
+Watch for a growing oldest pending job or outbox age, missing chart coverage at the deadline, repeated rate limits and provider pauses, failed dispatch events and unhealthy runtime dependencies. These are operational warning conditions. Numerical production targets depend on an approved representative run. During recovery, leave PostgreSQL intent and receipts intact, restore the authenticated Redis service and allow reconciliation to redeliver eligible work. Use audited job retry after restoring a failed dependency and check the next public request against the authoritative ETag. Late current-counter jobs expire at their original boundary. Use reviewed manual intake for permitted historical evidence.

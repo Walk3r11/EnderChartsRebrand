@@ -80,6 +80,11 @@ try {
       "endercharts_fixture_identity",
     );
     const [phase5Owner, phase5App] = provision("endercharts_fixture_phase5");
+    const [collectionOwner, collectionApp] = provision(
+      "endercharts_fixture_collection_api",
+    );
+    env.DATABASE_PHASE7_API_TEST_URL = collectionOwner;
+    env.DATABASE_PHASE7_API_APP_TEST_URL = collectionApp;
     env.DATABASE_PHASE5_TEST_URL = phase5Owner;
     env.DATABASE_PHASE5_APP_TEST_URL = phase5App;
     env.DATABASE_PHASE4_TEST_URL = identityOwner;

@@ -14,12 +14,6 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ApiCookieAuth, ApiQuery, ApiTags } from "@nestjs/swagger";
-import {
-  appendObservationInTransaction,
-  selectObservationInTransaction,
-  type AppendObservationInput,
-} from "@endercharts/database";
-import { parseStreamCount } from "@endercharts/validation";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -47,12 +41,12 @@ import {
   chartDate,
   csvObservation,
   digestText,
-  effectiveAt,
   hash,
   manualConfirmation,
   manualInput,
   manualResult,
   normalize,
+  recordIntakeObservation,
   type IntakePlan,
 } from "./intake-preview.js";
 
@@ -125,48 +119,18 @@ async function recordObservation(
   sourceKey: string,
   reason: string,
 ): Promise<Confirmation> {
-  const { input, version, review } = plan;
+  const { version, review } = plan;
   if (!version.recordingId || !version.boundaryId || !review.canConfirm)
     throw new UnprocessableEntityException();
 
-  const observedAt = new Date(input.observedAt);
-  const effective = new Date(effectiveAt(input));
-  const quarantined = review.status === "regression";
-  const write: AppendObservationInput = {
-    recordingId: version.recordingId,
-    boundaryId: version.boundaryId,
-    source: context.dataset === "fixture" ? "fixture" : "manual",
+  return recordIntakeObservation(
+    tx,
+    context.dataset,
+    actorId,
+    plan,
     sourceKey,
-    count: parseStreamCount(input.count),
-    seriesKey: input.seriesKey,
-    observedAt,
-    effectiveAt: effective,
-    timeBasis:
-      effective.valueOf() === observedAt.valueOf()
-        ? "observed"
-        : "source_as_of",
-    validationStatus: quarantined ? "invalid" : "valid",
-    actor: actorId,
-    evidenceRef: input.evidenceRef,
-    authorizationId: input.authorizationId ?? null,
-  };
-  const observation = await appendObservationInTransaction(tx, write);
-  const decision = quarantined
-    ? null
-    : await selectObservationInTransaction(tx, {
-        slotId: observation.slotId,
-        observationId: observation.id,
-        expectedDecisionId: version.currentDecisionId,
-        actor: actorId,
-        reason,
-      });
-  return {
-    id: observation.id,
-    slotId: observation.slotId,
-    decisionId: decision?.id ?? null,
-    status: quarantined ? "quarantined" : "selected",
-    replayed: observation.replayed,
-  };
+    reason,
+  );
 }
 
 @ApiTags("Administration: streaming intake")
@@ -216,6 +180,8 @@ export class IntakeController {
               WHERE ${dataset} = 'authorized' AND rights.recording_id = recording.id AND rights.source = 'manual'
                 AND (rights.valid_until IS NULL OR statement_timestamp() < rights.valid_until)
                 AND (requested.window_end_at IS NULL OR rights.valid_from < requested.window_end_at)
+                AND NOT EXISTS (SELECT 1 FROM collection_source_revocations revoked
+                  WHERE revoked.authorization_id = rights.id)
               ORDER BY rights.valid_from DESC, rights.id
               LIMIT 25
             ) rights

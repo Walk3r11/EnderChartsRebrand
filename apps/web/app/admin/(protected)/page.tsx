@@ -149,9 +149,11 @@ function StreamingHistory({
 function Attention({
   data,
   canPreview,
+  canInspectCollection,
 }: {
   data: Overview;
   canPreview: boolean;
+  canInspectCollection: boolean;
 }) {
   const { coverage } = data;
   const percent = coverage?.expected
@@ -223,10 +225,14 @@ function Attention({
             </strong>
           </Link>
         </li>
-        {data.failedCollectionJobs != null && (
+        {canInspectCollection && data.failedCollectionJobs != null && (
           <li>
-            Failed collection jobs{" "}
-            <strong>{displayCount(data.failedCollectionJobs)}</strong>
+            <Link href="/admin/collection?status=failed#collection-jobs">
+              Failed collection jobs{" "}
+              <strong data-alert={data.failedCollectionJobs > 0}>
+                {displayCount(data.failedCollectionJobs)}
+              </strong>
+            </Link>
           </li>
         )}
       </ul>
@@ -248,6 +254,13 @@ const workflow = [
     description: "Validate a batch before committing it.",
     permission: "observations.read",
     icon: "↓",
+  },
+  {
+    href: "/admin/collection",
+    title: "Monitor collection jobs",
+    description: "Check recording coverage, providers, and job attempts.",
+    permission: "collection.read",
+    icon: "↗",
   },
   {
     href: "/admin/charts",
@@ -298,7 +311,11 @@ export default function OverviewPage() {
         <>
           <div className="desk-overview-grid">
             <StreamingHistory latest={data.latest} history={data.history} />
-            <Attention data={data} canPreview={canPreview} />
+            <Attention
+              data={data}
+              canPreview={canPreview}
+              canInspectCollection={can("collection.read")}
+            />
           </div>
 
           {!!shortcuts.length && (

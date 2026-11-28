@@ -143,3 +143,32 @@ pnpm public:preview
 ```
 
 For an existing fixture, start directly with `pnpm public:preview`. Open the [homepage](http://127.0.0.1:3060/), [chart archive](http://127.0.0.1:3060/archive), [corrected chart](http://127.0.0.1:3060/charts/ender-hot-100/2026-01-15) or [catalogue search](http://127.0.0.1:3060/search). Verify all five service health endpoints with `node --env-file=.endercharts/phase6/preview.env scripts/smoke.mjs`. Control-C in the preview terminal stops its web, API and worker processes. The database and Redis services keep their data. See [Phase 6 verification](docs/TESTING.md#phase-6-publication-and-history-acceptance).
+
+## Collection and jobs preview
+
+Open the local [collection dashboard](http://127.0.0.1:3080/admin/collection). It shows UTC cycles, provider readiness, chart and platform coverage, jobs, attempts, and dispatch failures. Use the fictional local operator to inspect it. The [administration](http://127.0.0.1:3050/admin) and [public](http://127.0.0.1:3060/) previews use their own databases and ports.
+
+For a fresh fixture, create an empty database named `endercharts_fixture_collection_*` on loopback PostgreSQL. Reserve distinct API, migration and worker logins. Store the exact origin, authenticated Redis URL, a unique `QUEUE_PREFIX`, and the database settings in the owner-only `.endercharts/phase7/preview.env`. Copy the Phase 6 preview format and use `WEB_PORT=3080`, `API_PORT=3081`, `WORKER_HEALTH_PORT=3082` and `AUTH_PUBLIC_ORIGIN=http://127.0.0.1:3080`. Set `WORKER_DATABASE_URL` to the worker login and keep `APP_ENV=local` and `ENDERCHARTS_FIXTURES=1`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+node --env-file=.endercharts/phase7/preview.env scripts/run-local.mjs pnpm db:deploy
+```
+
+Connect with the migration owner to the fixture and run the grant functions for the intended runtime logins. These names are examples.
+
+```sql
+SELECT grant_endercharts_api_runtime('endercharts_fixture_api'::regrole);
+SELECT grant_endercharts_worker_runtime('endercharts_fixture_worker'::regrole);
+```
+
+To seed the full scenario, set `PHASE7_OWNER_TEST_URL` and `PHASE7_WORKER_TEST_URL` to the fixture's migration and worker URLs. Set a dedicated disposable `PHASE7_TEST_PREFIX=endercharts-phase7-suite-<unique-suffix>` distinct from `QUEUE_PREFIX`. This command requires the still-empty fixture. It creates the observations, publishes and corrects a fictional edition through the existing approval service, and removes only its disposable test queue after the run.
+
+```sh
+node --env-file=.endercharts/phase7/preview.env scripts/run-local.mjs pnpm collection:integration
+pnpm collection:pilot
+pnpm collection:preview
+```
+
+Provision the fictional operator once using the bootstrap command in the administration runbook with the Phase 7 environment file. Start an existing seeded preview directly with `pnpm collection:preview`. Use Control-C in the preview terminal to stop the application processes, and use `node --env-file=.endercharts/phase7/preview.env scripts/smoke.mjs` to check health. Spotify and SoundCloud stay unconfigured. Collection uses synthetic fixtures and the approved manual and CSV routes remain available. [Collection API](docs/API.md#phase-7-collection-and-jobs) · [Verification](docs/TESTING.md#phase-7-collection-acceptance).

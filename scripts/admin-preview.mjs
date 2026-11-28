@@ -27,6 +27,36 @@ if (
     "Configure loopback ports, a dedicated fixture database, and authenticated local Redis.",
   );
 
+const workerDatabase = env.WORKER_DATABASE_URL
+  ? new URL(env.WORKER_DATABASE_URL)
+  : null;
+if (
+  workerDatabase &&
+  (!/^\/endercharts_fixture_collection_[a-z0-9_]+$/.test(database.pathname) ||
+    workerDatabase.host !== database.host ||
+    workerDatabase.pathname !== database.pathname ||
+    workerDatabase.username === database.username ||
+    !workerDatabase.password)
+) {
+  throw new Error(
+    "Use the dedicated worker login in the isolated collection fixture.",
+  );
+}
+
+const privateKeys = new Set([
+  "BETTER_AUTH_SECRET",
+  "DATABASE_URL",
+  "DIRECT_DATABASE_URL",
+  "QUEUE_REDIS_URL",
+  "WORKER_DATABASE_URL",
+]);
+const commonEnvironment = Object.fromEntries(
+  Object.entries(env).filter(
+    ([key]) => !privateKeys.has(key) && !key.startsWith("PHASE7_"),
+  ),
+);
+
+const appRoot = env.PREVIEW_APP_ROOT ?? ".";
 const webRoot = env.PREVIEW_WEB_ROOT ?? "apps/web/.next/standalone/apps/web";
 if (!env.PREVIEW_WEB_ROOT) {
   await mkdir(`${webRoot}/.next`, { recursive: true });
@@ -44,7 +74,7 @@ function stop(signal = "SIGTERM") {
 }
 function start(name, entry, values) {
   const child = spawn(process.execPath, [entry], {
-    env: { ...env, ...values },
+    env: { ...commonEnvironment, ...values },
     stdio: "inherit",
   });
   running.add(child);
@@ -64,10 +94,17 @@ function start(name, entry, values) {
 }
 process.on("SIGTERM", () => stop());
 process.on("SIGINT", () => stop("SIGINT"));
-start("API", "apps/api/dist/main.js", { HOST: loopback, PORT: apiPort });
-start("worker", "apps/worker/dist/main.js", {
+start("API", `${appRoot}/apps/api/dist/main.js`, {
+  HOST: loopback,
+  PORT: apiPort,
+  DATABASE_URL: env.DATABASE_URL,
+  BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+});
+start("worker", `${appRoot}/apps/worker/dist/main.js`, {
   HOST: loopback,
   WORKER_HEALTH_PORT: workerPort,
+  QUEUE_REDIS_URL: env.QUEUE_REDIS_URL,
+  ...(workerDatabase ? { WORKER_DATABASE_URL: env.WORKER_DATABASE_URL } : {}),
 });
 start("web", `${webRoot}/server.js`, {
   HOSTNAME: loopback,
