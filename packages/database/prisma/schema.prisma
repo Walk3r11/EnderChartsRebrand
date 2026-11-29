@@ -56,6 +56,7 @@ model Artist {
   socialProfiles ArtistSocialProfile[]
   trackCredits   TrackArtistCredit[]
   releaseCredits ReleaseArtistCredit[]
+  catalogueEnrollments CatalogueEnrollment[]
 
   publishedAt DateTime?         @map("published_at") @db.Timestamptz(3)
   ownerships  ArtistOwnership[]
@@ -65,6 +66,28 @@ model Artist {
   @@index([displayName, id])
   @@index([publishedAt, id])
   @@map("artists")
+}
+
+model CatalogueEnrollment {
+  id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platform                StreamingPlatform
+  externalId              String            @map("external_id")
+  canonicalUrl            String            @map("canonical_url")
+  status                  String            @default("blocked")
+  nextDiscoveryAt         DateTime?         @map("next_discovery_at") @db.Timestamptz(3)
+  lastDiscoveredAt        DateTime?         @map("last_discovered_at") @db.Timestamptz(3)
+  issue                   String?
+  artistId                String?           @map("artist_id") @db.Uuid
+  discoveryLeaseToken     String?           @map("discovery_lease_token") @db.Uuid
+  discoveryLeaseExpiresAt DateTime?         @map("discovery_lease_expires_at") @db.Timestamptz(3)
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  artist                  Artist?           @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([platform, externalId])
+  @@index([nextDiscoveryAt, id])
+  @@index([artistId])
+  @@map("catalogue_enrollments")
 }
 
 model ArtistSocialProfile {

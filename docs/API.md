@@ -91,7 +91,7 @@ The REST API returns `{ "statusCode": 400, "message": "Invalid request" }` for v
 
 ## Phase 7 collection and jobs
 
-All paths below begin with `/api/v1/admin/collection`. Responses are private and use `no-store`. The server checks permissions on every request and verifies sessions and grants again in mutations. Changes require same-origin requests and an explicit `confirmed: true`.
+All paths below begin with `/api/v1/admin/collection`. Responses are private and use `no-store`. The server checks permissions on every request and verifies sessions and grants again in mutations. Changes require same-origin requests. Job, provider, schedule and authorization controls also require an explicit `confirmed: true`.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -106,3 +106,9 @@ All paths below begin with `/api/v1/admin/collection`. Responses are private and
 | `GET /authorizations` and `POST /authorizations/:id/revoke` | Inspect scoped authorization dates and record revocation of a source permission. Evidence references stay private. |
 
 Staff reads use `collection.read`. Administrator job actions use `collection.manage`. Provider, schedule and authorization controls require recent `sources.manage`. Reports return exact UTC instants, the chart date, safe status codes and permitted scope identifiers. Raw provider content and credentials stay outside the API. A wake or retry without eligible work returns 409. All privileged actions write a transactional audit event.
+
+### Phase 7.1 artist enrollment
+
+`GET /enrollments` returns at most 50 redacted enrollment records using `collection.read`. Each item includes the canonical artist URL, platform, current discovery status, last successful discovery time and next scheduled attempt when applicable.
+
+`POST /enrollments` creates an enrollment from a JSON object with one `url` string. It requires `collection.manage` and an exact Origin. The transaction accepts Spotify artist profile and direct SoundCloud profile links, canonicalizes them and audits new enrollments. A repeated platform identity returns the existing record. An eligible fictional profile in the dedicated fixture is scheduled for discovery. Outside the dedicated fixture, profiles are stored as `blocked` with the `live_source_disabled` issue code pending source approval. Non-fixture URLs entered in the preview receive `fixture_artist_required`.

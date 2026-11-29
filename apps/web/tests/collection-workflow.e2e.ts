@@ -142,3 +142,32 @@ test("operators use keyboard navigation, filters and job investigation", async (
   ).toBe(true);
   expect(browserErrors).toEqual([]);
 });
+
+test("the operator can register both artist URLs and see automatic monitoring", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.PHASE71_ENROLLMENT_BROWSER !== "1",
+    "Use the dedicated Phase 7.1 preview.",
+  );
+  await signIn(page);
+  await page.goto(route);
+  const enroll = page.locator("#collection-enrollments");
+  await enroll
+    .getByLabel("Spotify artist URL")
+    .fill(
+      "https://open.spotify.com/artist/EnderPhase71Fixture000?si=fixture-test",
+    );
+  await enroll
+    .getByLabel("SoundCloud artist URL")
+    .fill("https://soundcloud.com/endercharts-fixture-nova");
+  await enroll.getByRole("button", { name: "Enroll artist" }).click();
+  await expect(enroll.getByText("Artist links saved.")).toBeVisible();
+  await expect(
+    enroll.getByRole("row").filter({ hasText: "EnderPhase71Fixture000" }),
+  ).toHaveCount(1);
+  await expect(
+    enroll.getByRole("row").filter({ hasText: "endercharts-fixture-nova" }),
+  ).toHaveCount(1);
+  await expect(enroll.getByText("Monitoring", { exact: true })).toHaveCount(2);
+});

@@ -45,6 +45,23 @@ export const sourceQuery = pageQuery.extend({ recordingId: uuid });
 export const revokeSource = confirmation.extend({
   reason: z.string().trim().min(1).max(500),
 });
+export const enrollmentRequest = z.strictObject({
+  url: z.string().trim().min(1).max(512),
+});
+export const enrollment = z.strictObject({
+  id: uuid,
+  platform: z.enum(["SPOTIFY", "SOUNDCLOUD"]),
+  canonicalUrl: z.url(),
+  status: z.enum(["scheduled", "active", "blocked", "review"]),
+  nextDiscoveryAt: dateTime.nullable(),
+  lastDiscoveredAt: dateTime.nullable(),
+  issue: z.string().nullable(),
+  artistId: uuid.nullable(),
+});
+export const enrollmentPage = z.strictObject({
+  items: z.array(enrollment),
+  nextOffset: z.number().int().nonnegative().nullable(),
+});
 
 const amount = z.number().int().nonnegative();
 const instant = dateTime.nullable();

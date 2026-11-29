@@ -1,8 +1,16 @@
 import type { DatabaseOptions } from "@endercharts/database";
 import { createDatabase } from "@endercharts/database";
-import { createFixtureProvider } from "@endercharts/streaming-providers";
+import {
+  createFixtureCatalogueProvider,
+  createFixtureProvider,
+  type CatalogueProvider,
+} from "@endercharts/streaming-providers";
 import { Queue, UnrecoverableError, Worker } from "bullmq";
 import { Redis } from "ioredis";
+import {
+  discoverDueCatalogue,
+  fixtureCatalogueDiscoveryAvailable,
+} from "./catalogue-discovery.js";
 import {
   collectionJobName,
   collectionQueue,
@@ -64,6 +72,7 @@ export function startCollectionRuntime(config: {
     },
   );
   let permitted = false;
+  let catalogueProvider: CatalogueProvider | undefined;
   let lastDatabaseCheck = 0;
   let pending: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,6 +104,7 @@ export function startCollectionRuntime(config: {
         AND NOT has_table_privilege(current_user, 'public.chart_publications', 'DELETE')
         AND NOT has_table_privilege(current_user, 'public.chart_publication_heads', 'DELETE')
         AND NOT has_any_column_privilege(current_user, 'public.source_authorization_versions', 'INSERT,UPDATE')
+        AND NOT has_table_privilege(current_user, 'public.source_authorization_versions', 'DELETE')
         AS allowed
     `;
     if (!state?.allowed)
@@ -104,12 +114,25 @@ export function startCollectionRuntime(config: {
   async function tick() {
     if (!permitted) {
       await verifyRole();
+      if (config.fixture && (await fixtureCatalogueDiscoveryAvailable(db))) {
+        const newReleaseDate = process.env.PHASE71_FIXTURE_RELEASE_DATE;
+        catalogueProvider = createFixtureCatalogueProvider(
+          newReleaseDate ? { newReleaseDate } : {},
+        );
+      }
       if (control.signal.aborted) return;
       permitted = true;
       void worker.run().catch(() => log("error", "collection_processor_error"));
     }
     const now = clock();
     await recoverInterruptedJobs({ db, clock });
+    if (catalogueProvider) {
+      await discoverDueCatalogue(db, now, {
+        provider: catalogueProvider,
+        signal: control.signal,
+        now: clock,
+      });
+    }
     await scheduleRuns(db, now, config.fixture);
     await prepareClosedRuns(db, now);
     await reconcileDeliveries(db, now);

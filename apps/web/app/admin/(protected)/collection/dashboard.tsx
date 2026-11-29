@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../_components/client";
 import {
@@ -10,6 +9,7 @@ import {
   useResource,
 } from "../../_components/ui";
 import { JobMonitor } from "./jobs";
+import { ArtistEnrollments } from "./enrollments";
 import { collectionApi, type Action, type Overview } from "./model";
 import {
   Cycles,
@@ -156,18 +156,23 @@ export function CollectionDashboard() {
             <div className="collection-fixture">
               <strong>External automation is inactive</strong>
               <span>
-                Use authorized <Link href="/admin/intake">manual intake</Link>{" "}
-                or <Link href="/admin/imports">CSV imports</Link>.
+                Artist links can be saved while provider access and data-use
+                approval are pending.
               </span>
             </div>
           )}
           <nav className="collection-jumps" aria-label="Collection sections">
+            <a href="#collection-enrollments">Enroll artists</a>
             <a href="#collection-cycles">Cycles</a>
             <a href="#collection-jobs">Jobs</a>
             <a href="#collection-providers">Providers</a>
             <a href="#collection-schedules">Schedules</a>
             <a href="#collection-metrics">Metrics</a>
           </nav>
+          <ArtistEnrollments
+            writable={can("collection.manage")}
+            refresh={refresh}
+          />
           <Cycles data={data} />
         </>
       )}

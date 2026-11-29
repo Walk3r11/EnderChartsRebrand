@@ -52,7 +52,10 @@ const privateKeys = new Set([
 ]);
 const commonEnvironment = Object.fromEntries(
   Object.entries(env).filter(
-    ([key]) => !privateKeys.has(key) && !key.startsWith("PHASE7_"),
+    ([key]) =>
+      !privateKeys.has(key) &&
+      !key.startsWith("PHASE7_") &&
+      !key.startsWith("PHASE71_"),
   ),
 );
 
@@ -104,6 +107,9 @@ start("worker", `${appRoot}/apps/worker/dist/main.js`, {
   HOST: loopback,
   WORKER_HEALTH_PORT: workerPort,
   QUEUE_REDIS_URL: env.QUEUE_REDIS_URL,
+  ...(env.PHASE71_FIXTURE_RELEASE_DATE
+    ? { PHASE71_FIXTURE_RELEASE_DATE: env.PHASE71_FIXTURE_RELEASE_DATE }
+    : {}),
   ...(workerDatabase ? { WORKER_DATABASE_URL: env.WORKER_DATABASE_URL } : {}),
 });
 start("web", `${webRoot}/server.js`, {

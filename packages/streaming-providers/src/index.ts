@@ -1,4 +1,5 @@
 import { parseStreamCount } from "@endercharts/validation";
+import { phase71FixtureReading } from "./fixture-catalogue.js";
 
 export type ProviderKey = "spotify" | "soundcloud" | "fixture";
 export type RecordingPlatform = "SPOTIFY" | "SOUNDCLOUD";
@@ -111,6 +112,14 @@ function fixtureReading(request: CollectionRequest): FixtureReading {
   if (!Number.isSafeInteger(elapsed) || elapsed < 0)
     return { status: "invalid_response" };
   if (
+    scenario === "normal" &&
+    (request.platform === "SPOTIFY"
+      ? seed >= 71001 && seed <= 71007
+      : seed >= 71101 && seed <= 71107)
+  ) {
+    return phase71FixtureReading(request, seed, elapsed);
+  }
+  if (
     scenario in permanentScenarios &&
     Object.hasOwn(permanentScenarios, scenario)
   ) {
@@ -195,3 +204,34 @@ export function createFixtureProvider({
 }
 
 export { planCollectionRetry } from "./policy.js";
+
+export { normalizedIsrc, parseArtistEnrollmentUrl } from "./catalogue.js";
+export type {
+  ArtistEnrollmentTarget,
+  CatalogueProvider,
+  DiscoveredArtistCatalogue,
+  DiscoveredRecording,
+  DiscoveredRelease,
+} from "./catalogue.js";
+export {
+  createFixtureCatalogueProvider,
+  fixtureArtistUrls,
+  fixtureNewReleaseDate,
+  isFixtureArtistEnrollment,
+} from "./fixture-catalogue.js";
+export {
+  createSpotifyCatalogueProvider,
+  createSpotifyStreamingProvider,
+} from "./spotify-api.js";
+export {
+  createSoundCloudCatalogueProvider,
+  createSoundCloudStreamingProvider,
+  soundCloudMetricVersion,
+  soundCloudSourceVersion,
+} from "./soundcloud-api.js";
+export {
+  ProviderReadError,
+  type AuthorizedProviderTransport,
+} from "./api-transport.js";
+export { parseLegacyArtistToolsRecording } from "./artist-tools-legacy.js";
+export type { PermittedPublicScraperAdapter } from "./permitted-scraper.js";

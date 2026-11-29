@@ -123,3 +123,9 @@ Use the [collection preview runbook](../README.md#collection-and-jobs-preview) t
 | `pnpm --filter @endercharts/web exec playwright test --config playwright.collection.config.ts` | Isolated desktop and mobile collection access, keyboard behavior, filtering and job inspection. Set the loopback origin and fictional operator credentials in private test environment variables. |
 
 Run the existing public, admin, chart-service and database suites separately. Compare runtime and simulated latency with explicit labels. Deployment capacity, external quota behavior and recovery targets require controlled measurements with real approved sources.
+
+## Phase 7.1 legacy collector migration
+
+Run `pnpm collection:migration:integration` with the dedicated loopback fixture from the README. The scenario registers the two fictional profiles once through the authenticated administration API, discovers an album, EP and single, then advances six collection boundaries. It verifies the shared ISRC mapping, discovers a later album, checks exact sub-1,000 observations and creates both chart candidates through real BullMQ deliveries. It checks that the new album contributes only after adjacent readings are available. The test confirms that the worker lacks direct publication and source-grant write privileges.
+
+Provider tests use fixture responses for artist.tools and injected transports for the documented catalogues. No external credentials or live ingestion are required.

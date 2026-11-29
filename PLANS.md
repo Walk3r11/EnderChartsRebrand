@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized Phase 7, which is implemented and awaits acceptance. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized the Phase 7.1 legacy collector migration after the Phase 7 implementation and legacy audit. Phase 8 requires separate approval. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -231,3 +231,17 @@ Independent assurance identified an in-flight pause gap, exhausted dispatch that
 Spotify and SoundCloud remain disabled. Publication outbox receipts measure dispatch delay. Public content continues to revalidate at origin, with managed edge invalidation and propagation measurement deferred until an edge cache is approved. Production provisioning and rollout remain separate approval decisions. Phase 8 requires separate owner authorization. Begin its design review with operator asset ownership, quarantine and approved display permissions. Keep asset processing separate from collection and chart publications, and exercise restore and withdrawal before enabling public assets.
 
 [Native collection preview](README.md#collection-and-jobs-preview) · [Provider capability and rights](docs/STREAMING_PROVIDERS.md#phase-7-implementation-status) · [Verification instructions](docs/TESTING.md#phase-7-collection-acceptance)
+
+## Phase 7.1 legacy collector migration
+
+Operators enroll an artist by registering Spotify and SoundCloud profile URLs once. PostgreSQL leases, periodic discovery and platform ID and ISRC matching materialize eligible catalogue data through the existing collection worker. Conflicting identities are held for operator review. Newly discovered recordings enter an eligible UTC boundary, establish a baseline and contribute only from comparable adjacent observations. The worker prepares private candidates for both existing chart definitions.
+
+The migration uses the original `0fd53905c7815472aef5fba291233497c297734e` as a reference for discovery, pagination, track hydration and legacy response shapes. The new collector requires explicit recording identity, count availability, provenance and effective timing. The written catalogue and count fixtures are isolated to a restricted fixture database. Standard Spotify catalogue reads, SoundCloud discovery and exact counter reads, the artist.tools parser and the permitted public-source interface each have fixture verification or an injected transport contract.
+
+The dedicated replay enrolls both Nova Static profiles and discovers seven canonical tracks, fourteen platform mappings and four release families after a later album appears. The scheduler and real BullMQ queue produce fourteen final-day observations and private candidates with seven Hot 100 tracks and three Ender 200 releases. The edition workbench retains the existing publication decision. Independent review covered enrollment authorization, source and publication privileges, fixture isolation, parser identity and exact counts, lease recovery and chart boundaries.
+
+Formatting, lint, TypeScript, Prisma validation and native builds passed. Verification covered the workspace suite, the database-backed auth check, 23 API integrations, 8 database checks, 11 chart-service checks, 5 queue checks and 21 browser cases. The local production web build used webpack.
+
+Live catalogue discovery and collection remain blocked on an authorized source. Spotify's documented Web API has catalogue metadata and no exact recording counter. SoundCloud requires approved credentials, verified counter timing and rights to store data and publish derived rankings. artist.tools needs explicit automated access and usage rights and a verified stable feed. Every live source must pass a low-stream coverage pilot before activation. Phase 8 is pending owner approval.
+
+[Dedicated preview](README.md#phase-71-artist-enrollment-preview) · [Verification](docs/TESTING.md#phase-71-legacy-collector-migration) · [Source requirements](docs/STREAMING_PROVIDERS.md#phase-71-adapter-migration)

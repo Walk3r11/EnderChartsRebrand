@@ -172,3 +172,19 @@ pnpm collection:preview
 ```
 
 Provision the fictional operator once using the bootstrap command in the administration runbook with the Phase 7 environment file. Start an existing seeded preview directly with `pnpm collection:preview`. Use Control-C in the preview terminal to stop the application processes, and use `node --env-file=.endercharts/phase7/preview.env scripts/smoke.mjs` to check health. Spotify and SoundCloud stay unconfigured. Collection uses synthetic fixtures and the approved manual and CSV routes remain available. [Collection API](docs/API.md#phase-7-collection-and-jobs) · [Verification](docs/TESTING.md#phase-7-collection-acceptance).
+
+## Phase 7.1 artist enrollment preview
+
+Open [Artist enrollment](http://127.0.0.1:3090/admin/collection#collection-enrollments). Nova Static is fictional. Its two profile links are `https://open.spotify.com/artist/EnderPhase71Fixture000` and `https://soundcloud.com/endercharts-fixture-nova`. Enrollment starts discovery automatically in this fixture. The periodic worker matches recordings by platform ID and ISRC, stages new releases and schedules the approved synthetic observations through the existing daily queue.
+
+Use a new loopback database named `endercharts_fixture_collection_phase71_*` and distinct migration, API and worker logins. Apply the migrations and grant API access with `grant_endercharts_api_runtime`. Grant the dedicated worker access with `grant_endercharts_phase71_fixture_runtime`. Store the environment in `.endercharts/phase71/preview.env` with mode 600. Use ports 3090, 3091 and 3092, `AUTH_PUBLIC_ORIGIN=http://127.0.0.1:3090`, a unique queue prefix and authenticated local Redis.
+
+The replay scenario starts with an empty catalogue, registers both links through the operator API, then advances the same discovery and collection code through six daily boundaries. It leaves private Hot 100 and Ender 200 candidates available for review. Set `PHASE71_OWNER_TEST_URL`, `PHASE71_API_TEST_URL` and `PHASE71_WORKER_TEST_URL` to the three fixture logins. Set `PHASE71_OPERATOR_PASSWORD` in the private file to provision `phase71-operator@example.test` for browser sign-in. An optional `PHASE71_FIXTURE_RELEASE_DATE` at least four days before the replay date pins the later album for this preview.
+
+```sh
+pnpm build
+node --env-file=.endercharts/phase71/preview.env scripts/run-local.mjs pnpm collection:migration:integration
+pnpm collection:migration:preview
+```
+
+Real URLs can be registered ahead of source approval. External jobs remain disabled. The preview never contacts Spotify, SoundCloud or artist.tools. [Phase 7.1 verification](docs/TESTING.md#phase-71-legacy-collector-migration)

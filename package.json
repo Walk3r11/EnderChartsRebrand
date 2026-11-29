@@ -35,7 +35,9 @@
     "api:check": "node --env-file-if-exists=.env scripts/run-api-fixtures.mjs check",
     "collection:preview": "node --env-file=.endercharts/phase7/preview.env scripts/admin-preview.mjs",
     "collection:pilot": "pnpm --filter @endercharts/streaming-providers pilot:simulate",
-    "collection:integration": "pnpm --filter @endercharts/worker test:integration"
+    "collection:integration": "pnpm --filter @endercharts/worker test:integration",
+    "collection:migration:preview": "node --env-file=.endercharts/phase71/preview.env scripts/admin-preview.mjs",
+    "collection:migration:integration": "node --test apps/worker/integration/phase71.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

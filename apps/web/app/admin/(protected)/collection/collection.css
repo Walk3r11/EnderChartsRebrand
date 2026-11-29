@@ -334,3 +334,22 @@
     justify-self: start;
   }
 }
+.collection-enrollment-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.875rem;
+}
+
+.collection-enrollment-caption {
+  text-align: left;
+  margin-block: 0.5rem;
+}
+
+#collection-enrollments td a {
+  overflow-wrap: anywhere;
+}
+
+#collection-enrollments td small {
+  display: block;
+  margin-top: 0.25rem;
+}

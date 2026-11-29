@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -15,6 +16,10 @@ import {
 import { ApiCookieAuth, ApiParam, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { isRecentPrincipal, type Principal } from "@endercharts/auth";
 import { Prisma } from "@endercharts/database";
+import {
+  isFixtureArtistEnrollment,
+  parseArtistEnrollmentUrl,
+} from "@endercharts/streaming-providers";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -24,6 +29,7 @@ import {
   found,
   mutate,
   page,
+  pageQuery,
   parse,
   uuid,
   type ApiContext,
@@ -35,6 +41,9 @@ import {
   collectionRequest,
   collectionResponses,
   confirmation,
+  enrollment,
+  enrollmentPage,
+  enrollmentRequest,
   jobKind,
   jobQuery,
   jobStatus,
@@ -57,17 +66,44 @@ import {
 
 const switchAction = z.enum(["pause", "resume"]);
 const manualBatchSize = 100;
+const enrollmentFields = {
+  id: true,
+  platform: true,
+  canonicalUrl: true,
+  status: true,
+  nextDiscoveryAt: true,
+  lastDiscoveredAt: true,
+  issue: true,
+  artistId: true,
+} as const;
+
+function artistTarget(url: string) {
+  try {
+    return parseArtistEnrollmentUrl(url);
+  } catch {
+    throw new BadRequestException(
+      "Use a Spotify artist or SoundCloud profile URL",
+    );
+  }
+}
 
 function isFixture(context: ApiContext) {
   return context.dataset === "fixture" && !context.secure;
 }
 
-async function requireFixture(tx: ApiTransaction, context: ApiContext) {
-  if (!isFixture(context)) throw new ForbiddenException();
+async function isFixtureDatabase(
+  tx: ApiTransaction,
+  prefix = "endercharts_fixture_",
+) {
   const [dataset] = await tx.$queryRaw<{ fixture: boolean }[]>`
-    SELECT starts_with(current_database(), 'endercharts_fixture_') AS fixture
+    SELECT starts_with(current_database(), ${prefix}) AS fixture
   `;
-  if (!dataset?.fixture) throw new ForbiddenException();
+  return dataset?.fixture === true;
+}
+
+async function requireFixture(tx: ApiTransaction, context: ApiContext) {
+  if (!isFixture(context) || !(await isFixtureDatabase(tx)))
+    throw new ForbiddenException();
 }
 
 function mayManage(context: ApiContext, actor: Principal) {
@@ -114,6 +150,83 @@ export class CollectionController {
           isRecentPrincipal(actor),
       },
     };
+  }
+
+  @Get("enrollments")
+  @ApiOffsetPage()
+  @ApiCollectionResponse(enrollmentPage)
+  async enrollments(@Req() request: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(request, "collection.read");
+    const { limit = 20, offset = 0 } = parse(pageQuery, query);
+    const rows = await this.context.database.catalogueEnrollment.findMany({
+      select: enrollmentFields,
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      skip: offset,
+      take: limit + 1,
+    });
+    return page(rows, limit, offset);
+  }
+
+  @Post("enrollments")
+  @HttpCode(200)
+  @ApiJsonBody(enrollmentRequest)
+  @ApiCollectionResponse(enrollment)
+  async enrollArtist(@Req() request: FastifyRequest, @Body() body: unknown) {
+    const target = artistTarget(parse(enrollmentRequest, body).url);
+    return mutate(
+      this.context,
+      request,
+      "collection.manage",
+      async (tx, actor) => {
+        const { platform, externalId, canonicalUrl } = target;
+        const existing = await tx.catalogueEnrollment.findUnique({
+          where: { platform_externalId: { platform, externalId } },
+          select: enrollmentFields,
+        });
+        if (existing) return existing;
+
+        const fixture =
+          isFixture(this.context) &&
+          (await isFixtureDatabase(
+            tx,
+            "endercharts_fixture_collection_phase71_",
+          ));
+        const scheduled = fixture && isFixtureArtistEnrollment(target);
+        const issue = scheduled
+          ? null
+          : fixture
+            ? "fixture_artist_required"
+            : "live_source_disabled";
+        const [created] = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO catalogue_enrollments (
+          platform, external_id, canonical_url, status, next_discovery_at, issue
+        )
+        VALUES (
+          ${platform.toLowerCase()}::streaming_platform, ${externalId}, ${canonicalUrl},
+          ${scheduled ? "scheduled" : "blocked"},
+          CASE WHEN ${scheduled} THEN statement_timestamp() END,
+          ${issue}
+        )
+        RETURNING id
+      `;
+        const row = await tx.catalogueEnrollment.findUniqueOrThrow({
+          where: { id: found(created).id },
+          select: enrollmentFields,
+        });
+        await audit(
+          tx,
+          actor.id,
+          "collection.enrollment.create",
+          "catalogue_enrollment",
+          row.id,
+          {
+            platform,
+            scheduled,
+          },
+        );
+        return row;
+      },
+    );
   }
 
   @Get("jobs")

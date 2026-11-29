@@ -255,6 +255,89 @@ test("collection reads are protected, bounded, cache-private and redacted", asyn
   assert.ok(generated.paths[route + "/jobs"].get.security.length > 0);
 });
 
+test("artist enrollment respects the dedicated fixture and is idempotent and audited", async () => {
+  const path = "/enrollments";
+  const url = "https://open.spotify.com/artist/EnderPhase71Fixture000";
+  const soundcloud = "https://soundcloud.com/endercharts-fixture-nova";
+  await api("GET", path, { status: 401 });
+  await api("GET", path, { user: regular, status: 403 });
+  await api("POST", path, { user: moderator, body: { url }, status: 403 });
+  await api("POST", path, {
+    user: operator,
+    body: { url },
+    headers: { origin: "http://127.0.0.1:3001" },
+    status: 403,
+  });
+  await api("POST", path, {
+    user: operator,
+    body: { url, status: "active" },
+    status: 400,
+  });
+  for (const unsupported of [
+    "https://open.spotify.com/track/EnderPhase71Fixture000",
+    "https://soundcloud.com/endercharts-fixture-nova/track",
+    "https://soundcloud.com@127.0.0.1/profile",
+    "https://soundcloud.com.evil.test/profile",
+  ]) {
+    await api("POST", path, {
+      user: operator,
+      body: { url: unsupported },
+      status: 400,
+    });
+  }
+  const [enrolled, repeated] = await Promise.all([
+    api("POST", path, {
+      user: operator,
+      body: { url: url + "?si=discard-me" },
+    }),
+    api("POST", path, { user: operator, body: { url } }),
+  ]);
+  assert.deepEqual(repeated, enrolled);
+  assert.equal(enrolled.platform, "SPOTIFY");
+  assert.equal(enrolled.canonicalUrl, url);
+  assert.equal(enrolled.status, "blocked");
+  assert.equal(enrolled.artistId, null);
+  assert.equal(enrolled.issue, "live_source_disabled");
+  assert.equal(enrolled.nextDiscoveryAt, null);
+  const second = await api("POST", path, {
+    user: operator,
+    body: { url: soundcloud },
+  });
+  assert.equal(second.platform, "SOUNDCLOUD");
+  assert.equal(second.status, "blocked");
+  const blocked = await api("POST", path, {
+    user: operator,
+    body: { url: "https://soundcloud.com/unapproved-" + token },
+  });
+  assert.equal(blocked.status, "blocked");
+  assert.equal(blocked.issue, "live_source_disabled");
+  assert.equal(blocked.nextDiscoveryAt, null);
+  assert.equal(
+    await owner.adminAuditEvent.count({
+      where: {
+        actorId: operator.id,
+        action: "collection.enrollment.create",
+        entityId: enrolled.id,
+      },
+    }),
+    1,
+  );
+  const page = await api("GET", path + "?limit=1", { user: moderator });
+  assert.equal(page.items.length, 1);
+  assert.equal(page.nextOffset, 1);
+  const { items } = await api("GET", path, { user: moderator });
+  assert.ok(items.some(({ id }) => id === enrolled.id));
+  assert.doesNotMatch(
+    JSON.stringify(items),
+    /externalId|leaseToken|discard-me/,
+  );
+  const generated = (
+    await fixture.request("GET", "/api/v1/openapi.json")
+  ).json();
+  assert.ok(generated.paths[route + path].get.security.length > 0);
+  assert.ok(generated.paths[route + path].post.requestBody);
+});
+
 test("provider and schedule controls require role, confirmation and an exact origin", async () => {
   const body = { confirmed: true };
   await api("POST", "/providers/fixture/resume", {
