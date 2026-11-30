@@ -32,6 +32,7 @@ CMD ["node", "apps/web/server.js"]
 
 FROM node-base AS api
 ENV NODE_ENV=production HOST=0.0.0.0
+RUN install -d -m 0700 -o node -g node /var/lib/endercharts/media
 COPY --from=api-package --chown=node:node /out/api ./
 USER node
 CMD ["node", "dist/main.js"]

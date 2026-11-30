@@ -12,6 +12,7 @@ import {
 import {
   normalizedIsrc,
   parseArtistEnrollmentUrl,
+  publicArtworkReference,
   releaseDate,
   type CatalogueProvider,
   type DiscoveredRecording,
@@ -24,6 +25,7 @@ import {
 } from "./index.js";
 
 const soundCloudApi = "https://api.soundcloud.com";
+const soundCloudImages = "https://i1.sndcdn.com";
 const fieldNames = {
   rows: "collection",
   next: "next_href",
@@ -125,8 +127,10 @@ async function resolveProfile(
 
 export function createSoundCloudCatalogueProvider({
   transport,
+  allowArtworkReferenceDiscovery = false,
 }: {
   transport: AuthorizedProviderTransport;
+  allowArtworkReferenceDiscovery?: boolean;
 }): CatalogueProvider {
   return {
     async discover({ artist, signal }) {
@@ -180,10 +184,15 @@ export function createSoundCloudCatalogueProvider({
               );
         if (data.urn !== externalId)
           throw new ProviderReadError({ status: "invalid_response" });
+        const cover =
+          allowArtworkReferenceDiscovery && data.sharing === "public"
+            ? publicArtworkReference(data.artwork_url, soundCloudImages)
+            : undefined;
         const result = {
           externalId,
           title: requiredText(data.title),
           isrc: trackIsrc(data),
+          ...(cover && { artwork: { cover } }),
         };
         tracks.set(externalId, result);
         return result;
@@ -208,16 +217,25 @@ export function createSoundCloudCatalogueProvider({
           const track = await recording(row);
           releaseTracks.set(track.externalId, track);
         }
+        const cover =
+          allowArtworkReferenceDiscovery && playlist.sharing === "public"
+            ? publicArtworkReference(playlist.artwork_url, soundCloudImages)
+            : undefined;
         releases.set(externalId, {
           externalId,
           title: requiredText(playlist.title),
           kind,
           releaseDate: playlistReleaseDate(playlist),
           tracks: [...releaseTracks.values()],
+          ...(cover && { artwork: { cover } }),
         });
       }
+      const photo = allowArtworkReferenceDiscovery
+        ? publicArtworkReference(profile.avatar_url, soundCloudImages)
+        : undefined;
       return {
         displayName: requiredText(profile.username),
+        ...(photo && { artwork: { photo } }),
         releases: [...releases.values()],
         tracks: [...tracks.values()],
       };

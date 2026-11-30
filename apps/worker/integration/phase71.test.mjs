@@ -95,16 +95,33 @@ test("one enrollment, complete discovery, recurring collection, new album and tw
       'public.approve_phase71_fixture_recording(uuid,uuid)', 'EXECUTE') AS fixture,
       has_any_column_privilege(current_user, 'public.source_authorization_versions', 'INSERT,UPDATE') AS auth,
       has_any_column_privilege(current_user, 'public.chart_publications', 'INSERT,UPDATE') AS publish,
-      has_column_privilege(current_user, 'public.tracks', 'published_at', 'INSERT') AS catalogue_publish
+      has_column_privilege(current_user, 'public.tracks', 'published_at', 'INSERT') AS catalogue_publish,
+      has_function_privilege(current_user, 'public.record_fixture_artwork_reference(uuid,text,uuid,text,text,text)', 'EXECUTE') AS fixture_artwork,
+      has_table_privilege(current_user, 'public.artwork_assets', 'SELECT,INSERT,UPDATE,DELETE') AS artwork_asset
   `;
   assert.deepEqual(roles, [
-    { fixture: true, auth: false, publish: false, catalogue_publish: false },
+    {
+      fixture: true,
+      auth: false,
+      publish: false,
+      catalogue_publish: false,
+      fixture_artwork: true,
+      artwork_asset: false,
+    },
   ]);
   await assert.rejects(
     () => db.$executeRaw`
     SELECT public.approve_phase71_fixture_recording(gen_random_uuid(), gen_random_uuid())
   `,
     /outside the approved Phase 7.1 fixture catalogue/,
+  );
+
+  await assert.rejects(
+    () => db.$executeRaw`
+    SELECT public.record_fixture_artwork_reference(gen_random_uuid(), 'artist', gen_random_uuid(),
+      'fixture', 'photo', 'https://media.endercharts.invalid/phase71/private.webp')
+  `,
+    /outside the approved fixture catalogue/,
   );
 
   const api = await openApiFixture(config.apiUrl, "phase71", {
@@ -187,6 +204,8 @@ test("one enrollment, complete discovery, recurring collection, new album and tw
   );
   assert.equal(await owner.platformRecording.count(), 10);
   assert.equal(await owner.releaseFamily.count(), 3);
+  assert.equal(await owner.artworkReference.count(), 20);
+  assert.equal(await owner.artworkAsset.count(), 0);
   assert.equal(
     await owner.release.count({ where: { title: "After the Relay" } }),
     0,
@@ -275,6 +294,16 @@ test("one enrollment, complete discovery, recurring collection, new album and tw
   assert.equal(await owner.platformRecording.count(), 14);
   assert.equal(await owner.sourceAuthorizationVersion.count(), 14);
   assert.equal(await owner.releaseFamily.count(), 4);
+  assert.equal(
+    await owner.artworkReference.count(),
+    26,
+    "Repeated discovery keeps one reference per source and slot.",
+  );
+  assert.equal(
+    await owner.artworkAsset.count(),
+    0,
+    "Discovery references confer no display rights.",
+  );
   const newRelease = await owner.releaseFamily.findFirstOrThrow({
     where: { title: "After the Relay" },
   });

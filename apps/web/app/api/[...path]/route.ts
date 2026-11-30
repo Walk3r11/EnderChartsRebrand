@@ -2,12 +2,22 @@ import { Buffer } from "node:buffer";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import process from "node:process";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const maximumBodyBytes = 64 * 1024;
+
+function uploadBodyLimit() {
+  const value = process.env.ARTWORK_MAX_UPLOAD_BYTES ?? "6291456";
+  if (!/^[0-9]+$/.test(value)) return maximumBodyBytes;
+  const bytes = Number(value);
+  return bytes >= 128 * 1024 && bytes <= 12 * 1024 * 1024
+    ? bytes
+    : maximumBodyBytes;
+}
 const requestTimeoutMs = 15_000;
 const requestHeaders = [
   "origin",
@@ -92,16 +102,20 @@ function copyHeaders(source: Headers, allowed: readonly string[]): Headers {
   return headers;
 }
 
+class BodyTooLarge extends Error {}
+
 function requestUpstream(
   target: URL,
   method: string,
   headers: Headers,
-  body: ArrayBuffer | undefined,
+  body: ArrayBuffer | ReadableStream<Uint8Array> | undefined,
   signal: AbortSignal,
+  maximumBytes: number,
 ): Promise<IncomingMessage> {
   // Fetch would replace the browser's Sec-Fetch-Mode with its own mode.
   const send = target.protocol === "https:" ? httpsRequest : httpRequest;
-  if (body) headers.set("content-length", String(body.byteLength));
+  if (body instanceof ArrayBuffer)
+    headers.set("content-length", String(body.byteLength));
   return new Promise((resolve, reject) => {
     const request = send(
       target,
@@ -109,7 +123,35 @@ function requestUpstream(
       resolve,
     );
     request.once("error", reject);
-    request.end(body ? Buffer.from(body) : undefined);
+    if (!body || body instanceof ArrayBuffer) {
+      request.end(body ? Buffer.from(body) : undefined);
+      return;
+    }
+
+    const source = Readable.fromWeb(body as NodeReadableStream<Uint8Array>);
+    let received = 0;
+    const cap = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        received += chunk.length;
+        if (received > maximumBytes) callback(new BodyTooLarge());
+        else callback(null, chunk);
+      },
+    });
+    const stop = () => {
+      source.destroy();
+      cap.destroy();
+    };
+    request.once("close", stop);
+    request.once("response", (response) => {
+      if ((response.statusCode ?? 500) >= 400 && !request.writableEnded) {
+        cap.unpipe(request);
+        stop();
+        request.end();
+      }
+    });
+    source.on("error", (error) => request.destroy(error));
+    cap.on("error", (error) => request.destroy(error));
+    source.pipe(cap).pipe(request);
   });
 }
 
@@ -118,6 +160,7 @@ const oversizedBody = Symbol("oversized body");
 async function readBody(
   request: Request,
   signal: AbortSignal,
+  maximumBytes: number,
 ): Promise<ArrayBuffer | undefined | typeof oversizedBody> {
   if (!request.body) return;
   const reader = request.body.getReader();
@@ -134,7 +177,7 @@ async function readBody(
       signal.throwIfAborted();
       if (done) break;
       size += value.byteLength;
-      if (size > maximumBodyBytes) {
+      if (size > maximumBytes) {
         cancel();
         return oversizedBody;
       }
@@ -198,18 +241,30 @@ async function forward(
   target.search = new URL(request.url).search;
 
   const read = request.method === "GET" || request.method === "HEAD";
+  const artworkUpload =
+    request.method === "POST" && path.join("/") === "v1/admin/artwork/uploads";
+  const maximumBytes = artworkUpload ? uploadBodyLimit() : maximumBodyBytes;
+  if (
+    artworkUpload &&
+    request.headers.get("origin") !== origins.publicOrigin.origin
+  )
+    return jsonError(403, "Request origin is not allowed");
   const length = request.headers.get("content-length");
   if (length !== null) {
     if (!/^\d+$/.test(length)) return jsonError(400, "Invalid request");
-    if (Number(length) > maximumBodyBytes)
+    if (Number(length) > maximumBytes)
       return jsonError(413, "Request body is too large");
   }
 
   const deadline = AbortSignal.timeout(requestTimeoutMs);
   const signal = AbortSignal.any([request.signal, deadline]);
-  let body: Awaited<ReturnType<typeof readBody>>;
+  let body: Awaited<ReturnType<typeof readBody>> | ReadableStream<Uint8Array>;
   try {
-    body = read ? undefined : await readBody(request, signal);
+    body = read
+      ? undefined
+      : artworkUpload
+        ? (request.body ?? undefined)
+        : await readBody(request, signal, maximumBytes);
     if (body === oversizedBody)
       return jsonError(413, "Request body is too large");
   } catch {
@@ -219,6 +274,7 @@ async function forward(
   }
 
   const headers = copyHeaders(request.headers, requestHeaders);
+  if (artworkUpload && length !== null) headers.set("content-length", length);
   let response: IncomingMessage;
   try {
     response = await requestUpstream(
@@ -227,8 +283,11 @@ async function forward(
       headers,
       body,
       signal,
+      maximumBytes,
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof BodyTooLarge)
+      return jsonError(413, "Request body is too large");
     return deadline.aborted
       ? jsonError(504, "Service timed out")
       : jsonError(502, "Service unavailable");

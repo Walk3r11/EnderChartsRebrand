@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { Artwork } from "../_components/artwork";
+import { Artwork, hasArtwork } from "../_components/artwork";
 import { PublicationState } from "../_components/publication";
 import type { PublicResult } from "../../../lib/public-api";
 
@@ -123,21 +123,42 @@ export function DetailHeader({
   kind,
   descriptor,
   artworkRef,
+  artworkWidth,
+  artworkBannerRef,
+  artworkBannerWidth,
   children,
 }: {
   title: string;
   kind: "track" | "artist" | "release" | "release-family";
   descriptor: string;
-  artworkRef?: string | null;
+  artworkRef?: string | null | undefined;
+  artworkWidth?: number | undefined;
+  artworkBannerRef?: string | null | undefined;
+  artworkBannerWidth?: number | undefined;
   children?: ReactNode;
 }) {
   return (
     <header className="pub-detail-header">
+      {hasArtwork(artworkBannerRef) && (
+        <Artwork
+          title={title}
+          kind={kind}
+          artworkRef={artworkBannerRef}
+          artworkWidth={artworkBannerWidth}
+          className="pub-detail-banner"
+          sizes="(min-width: 76rem) 74rem, 100vw"
+          banner
+          priority
+        />
+      )}
       <Artwork
         title={title}
         kind={kind}
         artworkRef={artworkRef ?? null}
+        artworkWidth={artworkWidth}
         className="pub-detail-artwork"
+        sizes="(max-width: 38rem) 9rem, (max-width: 68rem) 22vw, 15rem"
+        priority={!hasArtwork(artworkBannerRef)}
       />
       <div>
         <p className="pub-detail-descriptor">{descriptor}</p>

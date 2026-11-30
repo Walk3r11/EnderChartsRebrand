@@ -63,6 +63,9 @@ model Artist {
 
   artworkRef String? @map("artwork_ref")
 
+  artworkAssets     ArtworkAsset[]
+  artworkReferences ArtworkReference[]
+
   @@index([displayName, id])
   @@index([publishedAt, id])
   @@map("artists")
@@ -88,6 +91,60 @@ model CatalogueEnrollment {
   @@index([nextDiscoveryAt, id])
   @@index([artistId])
   @@map("catalogue_enrollments")
+}
+
+model ArtworkAsset {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  artistId        String?        @map("artist_id") @db.Uuid
+  trackId         String?        @map("track_id") @db.Uuid
+  releaseId       String?        @map("release_id") @db.Uuid
+  releaseFamilyId String?        @map("release_family_id") @db.Uuid
+  slot            String
+  status          String         @default("staged")
+  width           Int
+  height          Int
+  bytes           BigInt
+  source          String         @default("upload")
+  rightsRef       String?        @map("rights_ref")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  approvedAt      DateTime?      @map("approved_at") @db.Timestamptz(3)
+  retiredAt       DateTime?      @map("retired_at") @db.Timestamptz(3)
+  artist          Artist?        @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  track           Track?         @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  release         Release?       @relation(fields: [releaseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releaseFamily   ReleaseFamily? @relation(fields: [releaseFamilyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([artistId, slot, createdAt])
+  @@index([trackId, slot, createdAt])
+  @@index([releaseId, slot, createdAt])
+  @@index([releaseFamilyId, slot, createdAt])
+  @@index([status, createdAt])
+  @@index([status, retiredAt])
+  @@map("artwork_assets")
+}
+
+model ArtworkReference {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  artistId        String?           @map("artist_id") @db.Uuid
+  trackId         String?           @map("track_id") @db.Uuid
+  releaseId       String?           @map("release_id") @db.Uuid
+  releaseFamilyId String?           @map("release_family_id") @db.Uuid
+  slot            String
+  platform        StreamingPlatform
+  externalId      String            @map("external_id")
+  url             String
+  discoveredAt    DateTime          @default(now()) @map("discovered_at") @db.Timestamptz(3)
+  artist          Artist?           @relation(fields: [artistId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  track           Track?            @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  release         Release?          @relation(fields: [releaseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  releaseFamily   ReleaseFamily?    @relation(fields: [releaseFamilyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([platform, externalId, slot, artistId, trackId, releaseId, releaseFamilyId], map: "artwork_reference_source_key")
+  @@index([artistId, slot])
+  @@index([trackId, slot])
+  @@index([releaseId, slot])
+  @@index([releaseFamilyId, slot])
+  @@map("artwork_references")
 }
 
 model ArtistSocialProfile {
@@ -125,6 +182,9 @@ model Track {
   explicit Boolean?
   artworkRef String? @map("artwork_ref")
 
+  artworkAssets     ArtworkAsset[]
+  artworkReferences ArtworkReference[]
+
   @@index([title, id])
   @@index([isrc])
   @@index([relatedTrackId])
@@ -158,6 +218,9 @@ model ReleaseFamily {
 
   publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
 
+  artworkAssets     ArtworkAsset[]
+  artworkReferences ArtworkReference[]
+
   @@index([title, id])
   @@index([publishedAt, id])
   @@map("release_families")
@@ -181,6 +244,9 @@ model Release {
   spotifyUrl String? @map("spotify_url")
   soundcloudUrl String? @map("soundcloud_url")
   artworkRef String? @map("artwork_ref")
+
+  artworkAssets     ArtworkAsset[]
+  artworkReferences ArtworkReference[]
 
   @@index([title, id])
   @@index([familyId, releaseDate])

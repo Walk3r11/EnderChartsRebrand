@@ -66,6 +66,7 @@ export default async function ReleasePage({
         kind="release"
         descriptor={kinds[release.kind]}
         artworkRef={release.artworkRef}
+        artworkWidth={release.artworkWidth}
       >
         <ArtistCredits artists={release.artists} />
         <p>

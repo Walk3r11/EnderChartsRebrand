@@ -18,3 +18,5 @@ packages/database/src/generated/
 *.key
 
 .endercharts/
+artwork-backups/
+.tls/

@@ -105,7 +105,14 @@ describe("artist enrollment URL and documented adapters", () => {
       expect(options.redirect).toBe("manual");
       calls.push(url.pathname);
       if (url.pathname === "/v1/artists/" + artistId)
-        return Response.json({ id: artistId, name: "Fictional performer" });
+        return Response.json({
+          id: artistId,
+          name: "Fictional performer",
+          images: [
+            { url: "blob:https://i.scdn.co/candidate" },
+            { url: "https://i.scdn.co/image/artist-photo" },
+          ],
+        });
       if (url.pathname === "/v1/artists/" + artistId + "/albums") {
         if (!url.searchParams.has("offset"))
           return Response.json({
@@ -116,13 +123,24 @@ describe("artist enrollment URL and documented adapters", () => {
                 name: "Album",
                 release_date: "2026-01-01",
                 release_date_precision: "day",
+                images: [{ url: "https://i.scdn.co/image/album-cover" }],
               },
             ],
             next: "?offset=1",
           });
         expect(url.searchParams.get("market")).toBe("US");
         return Response.json({
-          items: [{ id: epId, album_type: "single", name: "EP" }],
+          items: [
+            {
+              id: epId,
+              album_type: "single",
+              name: "EP",
+              images: [
+                { url: "https://i.scdn.co/image/unapproved?token=secret" },
+                { url: "https://i.scdn.co.example.test/image/wrong-host" },
+              ],
+            },
+          ],
           next: null,
         });
       }
@@ -149,6 +167,7 @@ describe("artist enrollment URL and documented adapters", () => {
     const catalogue = await createSpotifyCatalogueProvider({
       transport,
       market: "US",
+      allowArtworkReferenceDiscovery: true,
       classifySingleGroup: ({ externalId }) =>
         externalId === epId ? "EP" : "SINGLE",
     }).discover({
@@ -168,6 +187,13 @@ describe("artist enrollment URL and documented adapters", () => {
       ["ALBUM", 2, "2026-01-01"],
       ["EP", 1, null],
     ]);
+    expect(catalogue.artwork).toEqual({
+      photo: "https://i.scdn.co/image/artist-photo",
+    });
+    expect(catalogue.releases[0]?.artwork).toEqual({
+      cover: "https://i.scdn.co/image/album-cover",
+    });
+    expect(catalogue.releases[1]?.artwork).toBeUndefined();
     expect(catalogue.tracks).toHaveLength(2);
     expect(catalogue.tracks[0]?.isrc).toBe("QZECY2600001");
     expect(
@@ -177,6 +203,29 @@ describe("artist enrollment URL and documented adapters", () => {
       platform: "SPOTIFY",
     } as CollectionRequest);
     expect(result).toEqual({ status: "unavailable_count" });
+  });
+
+  it("leaves artwork reference discovery disabled by default", async () => {
+    const artistId = spotifyId("1");
+    const transport: AuthorizedProviderTransport = async (url) =>
+      url.pathname.endsWith("/albums")
+        ? Response.json({ items: [], next: null })
+        : Response.json({
+            id: artistId,
+            name: "Fiction",
+            images: [{ url: "https://i.scdn.co/image/artist-photo" }],
+          });
+    const result = await createSpotifyCatalogueProvider({
+      transport,
+      market: "US",
+    }).discover({
+      artist: parseArtistEnrollmentUrl(
+        "https://open.spotify.com/artist/" + artistId,
+      ),
+      at: observedAt,
+      signal,
+    });
+    expect(result.artwork).toBeUndefined();
   });
 
   it("refuses off-host, cyclic and failed pages with no partial catalogue", async () => {
@@ -221,11 +270,15 @@ describe("artist enrollment URL and documented adapters", () => {
       urn: "soundcloud:tracks:101",
       title: "First",
       isrc: "QZECY2600001",
+      sharing: "public",
+      artwork_url: "https://i1.sndcdn.com/artworks-public-large.jpg",
     };
     const track2 = {
       urn: "soundcloud:tracks:102",
       title: "Second",
       isrc: "QZECY2600002",
+      sharing: "private",
+      artwork_url: "https://i1.sndcdn.com/artworks-private-large.jpg",
     };
     const paths: string[] = [];
     const transport: AuthorizedProviderTransport = async (url) => {
@@ -246,6 +299,7 @@ describe("artist enrollment URL and documented adapters", () => {
           return Response.json({
             urn: "soundcloud:users:10",
             username: "Fictional artist",
+            avatar_url: "https://i1.sndcdn.com/avatars-public-large.jpg",
           });
         case "/users/soundcloud:users:10/tracks":
           return url.searchParams.has("cursor")
@@ -272,6 +326,8 @@ describe("artist enrollment URL and documented adapters", () => {
                     urn: "soundcloud:playlists:16",
                     title: "Fictional EP",
                     playlist_type: "ep",
+                    sharing: "public",
+                    artwork_url: "https://i1.sndcdn.com/artworks-ep-large.jpg",
                   },
                 ],
                 next_href: "?cursor=more",
@@ -294,6 +350,7 @@ describe("artist enrollment URL and documented adapters", () => {
     };
     const catalogue = await createSoundCloudCatalogueProvider({
       transport,
+      allowArtworkReferenceDiscovery: true,
     }).discover({
       artist: parseArtistEnrollmentUrl(fixtureArtistUrls.soundcloud),
       at: observedAt,
@@ -307,9 +364,17 @@ describe("artist enrollment URL and documented adapters", () => {
       {
         title: "Fictional EP",
         kind: "EP",
+        artwork: { cover: "https://i1.sndcdn.com/artworks-ep-large.jpg" },
         tracks: [expect.anything(), expect.anything()],
       },
     ]);
+    expect(catalogue.artwork).toEqual({
+      photo: "https://i1.sndcdn.com/avatars-public-large.jpg",
+    });
+    expect(catalogue.tracks[0]?.artwork).toEqual({
+      cover: "https://i1.sndcdn.com/artworks-public-large.jpg",
+    });
+    expect(catalogue.tracks[1]?.artwork).toBeUndefined();
     expect(paths.filter((path) => path.startsWith("/tracks/"))).toHaveLength(1);
   });
 

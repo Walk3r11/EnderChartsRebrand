@@ -62,6 +62,8 @@ interface EditionRow extends PublicationRow {
       type: "track" | "release-family";
       slug: string;
       title: string;
+      artworkRef?: string;
+      artworkWidth?: number;
       artists: {
         id: string;
         slug: string;
@@ -144,7 +146,8 @@ export async function publicEdition(
             'release', CASE WHEN release.id IS NOT NULL THEN
               jsonb_build_object('id', release.id, 'slug', release.slug)
             END
-          ),
+          ) || CASE WHEN media.id IS NULL THEN '{}'::jsonb
+            ELSE jsonb_build_object('artworkRef', media.id, 'artworkWidth', media.width) END,
           'metrics', entry.metrics
         ) AS body
         FROM (
@@ -159,6 +162,31 @@ export async function publicEdition(
         LEFT JOIN LATERAL (
           ${representativeRelease}
         ) release ON true
+        LEFT JOIN LATERAL (
+          SELECT f.id FROM release_track_attributions a
+          JOIN release_families f ON f.id = a.family_id
+          WHERE a.track_id = track.id
+            AND a.effective_from <= period.chart_date
+            AND (a.effective_until IS NULL OR a.effective_until > period.chart_date)
+            AND f.archived_at IS NULL AND f.published_at <= transaction_timestamp()
+          ORDER BY a.effective_from DESC, a.id LIMIT 1
+        ) credited_family ON true
+        LEFT JOIN LATERAL (
+          SELECT r.id FROM releases r
+          WHERE r.family_id = credited_family.id
+            AND r.archived_at IS NULL AND r.published_at <= transaction_timestamp()
+          ORDER BY (r.edition = 'standard') DESC, r.release_date, r.id LIMIT 1
+        ) credited_release ON true
+        LEFT JOIN LATERAL (
+          SELECT image.id, image.width FROM artwork_assets image
+          WHERE image.slot = 'cover' AND image.status = 'active' AND (
+            image.track_id = track.id OR image.release_family_id = family.id
+            OR image.release_family_id = credited_family.id
+            OR image.release_id = release.id OR image.release_id = credited_release.id
+          )
+          ORDER BY (image.track_id IS NULL), (image.release_family_id IS NULL), image.id
+          LIMIT 1
+        ) media ON true
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object(
             'id', credit.id, 'slug', credit.slug, 'displayName', credit.display_name, 'role', credit.role

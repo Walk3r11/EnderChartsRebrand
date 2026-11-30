@@ -13,3 +13,8 @@ Evaluate Better Auth via its Fastify handler and Prisma adapter behind the canon
 ## Alternatives and consequences
 
 A managed identity service can reduce identity maintenance at the cost of vendor operations and pricing dependencies. Local filesystem uploads complicate scale and recovery. Quarantine and immutable public publication introduce worker steps and require cleanup, monitoring and restore verification.
+
+
+## Phase 8 storage decision
+
+The owner approved a single self-hosted Compose deployment and a zero recurring subscription budget. Persistent local filesystem storage is the default. The prior S3-compatible option is superseded as a deployment requirement. The application keeps an adapter boundary for optional object storage and approves all public artwork through the catalogue and rights lifecycle.

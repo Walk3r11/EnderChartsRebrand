@@ -5,6 +5,7 @@ import type {
   ReleaseCard,
   TrackCard,
 } from "../../../lib/public-api";
+import { Artwork, hasArtwork } from "../_components/artwork";
 import { kinds, OffsetPager } from "./parts";
 
 export function ReleaseList({
@@ -27,7 +28,19 @@ export function ReleaseList({
           {page.items.map((item) => (
             <li key={item.id}>
               <Link prefetch={false} href={"/releases/" + item.id}>
-                <strong>{item.title}</strong>
+                <span className="pub-detail-list-subject">
+                  {hasArtwork(item.artworkRef) && (
+                    <Artwork
+                      decorative
+                      title={item.title}
+                      kind="release"
+                      artworkRef={item.artworkRef}
+                      artworkWidth={item.artworkWidth}
+                      sizes="2.3rem"
+                    />
+                  )}
+                  <strong>{item.title}</strong>
+                </span>
                 <span>
                   {kinds[item.kind]}
                   {item.edition !== "STANDARD" &&
@@ -78,7 +91,19 @@ export function SongList({
           {page.items.map((item) => (
             <li key={item.id}>
               <Link prefetch={false} href={"/songs/" + item.id}>
-                <strong>{item.title}</strong>
+                <span className="pub-detail-list-subject">
+                  {hasArtwork(item.artworkRef) && (
+                    <Artwork
+                      decorative
+                      title={item.title}
+                      kind="track"
+                      artworkRef={item.artworkRef}
+                      artworkWidth={item.artworkWidth}
+                      sizes="2.3rem"
+                    />
+                  )}
+                  <strong>{item.title}</strong>
+                </span>
               </Link>
             </li>
           ))}

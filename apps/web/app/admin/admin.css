@@ -701,25 +701,6 @@
 .ops-picker-search {
   align-items: end;
 }
-.ops-artwork-field {
-  display: flex;
-  gap: 0.65rem;
-  align-items: start;
-}
-.ops-artwork-field .ops-field {
-  flex: 1;
-}
-.ops-artwork-placeholder {
-  flex: 0 0 3.25rem;
-  height: 3.25rem;
-  border-radius: 8px;
-  border: 1px solid #b6c2b3;
-  background:
-    radial-gradient(circle at 64% 37%, #e4eac5 0 12%, transparent 13%),
-    linear-gradient(128deg, #2c5647 10%, #8fb097 55%, #477760 56%);
-  margin-top: 1.5rem;
-}
-
 .desk-overview {
   display: grid;
   gap: clamp(1.5rem, 3vw, 2.1rem);

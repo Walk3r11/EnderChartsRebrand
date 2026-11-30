@@ -52,6 +52,10 @@ function FeaturedChart({
               title={leader.subject.title}
               kind={leader.subject.type}
               className="ec-leader-art"
+              artworkRef={leader.subject.artworkRef}
+              artworkWidth={leader.subject.artworkWidth}
+              sizes="(max-width: 36rem) 32vw, 14rem"
+              priority
             />
             <div className="ec-leader-copy">
               <p className="ec-no-one">No. 1</p>

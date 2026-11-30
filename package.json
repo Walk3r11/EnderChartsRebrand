@@ -37,7 +37,9 @@
     "collection:pilot": "pnpm --filter @endercharts/streaming-providers pilot:simulate",
     "collection:integration": "pnpm --filter @endercharts/worker test:integration",
     "collection:migration:preview": "node --env-file=.endercharts/phase71/preview.env scripts/admin-preview.mjs",
-    "collection:migration:integration": "node --test apps/worker/integration/phase71.test.mjs"
+    "collection:migration:integration": "node --test apps/worker/integration/phase71.test.mjs",
+    "artwork:preview": "node --env-file=.endercharts/phase8/preview.env scripts/admin-preview.mjs",
+    "artwork:backup": "node scripts/artwork-backup.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

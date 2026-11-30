@@ -4,21 +4,18 @@
 
 ```mermaid
 flowchart LR
-  Browser --> Edge["Cloudflare / first-party routes"]
+  Browser --> Edge["HTTPS ingress / first-party routes"]
   Edge --> Web["Next.js web"]
   Web --> API["NestJS / Fastify API"]
   API --> PG[("PostgreSQL")]
-  API --> R2[("R2 private/quarantine storage")]
-  Edge --> PublicAssets[("Approved public asset delivery")]
+  API --> Media[("Private persistent artwork volume")]
   Worker["BullMQ worker"] <--> Redis[("Queue Redis")]
   Worker --> PG
-  Worker --> R2
-  Worker --> PublicAssets
   Worker --> Sources["Approved streaming providers"]
   Worker --> Engine["Pure chart engine"]
 ```
 
-Deploy three runtime processes independently. `apps/web` owns server-rendered publication, search and admin UI. Its server-side web layer sends first-party requests to the private API, including approved session headers and forwarding Set-Cookie for the auth routes. Browsers use a single canonical origin. `apps/api` owns validation, authenticated sessions, permission checks, catalog, imports, chart reads, approved workflow commands and storage signing. `apps/worker` dispatches the durable database outbox and handles provider collection, validation, derived metrics, generation, image processing and post-publication invalidation. BullMQ jobs are retryable execution requests. PostgreSQL is authoritative for data and workflow state.
+Compose runs the three application processes, PostgreSQL, and Redis on one host. `apps/web` owns server-rendered publication, search and admin UI. Its server-side web layer sends first-party requests to the private API, including approved session headers and forwarding Set-Cookie for the auth routes. Browsers use a single canonical origin. `apps/api` owns validation, authenticated sessions, permission checks, catalog, imports, chart reads, approved workflow commands, bounded Sharp processing, and authorized artwork delivery. `apps/worker` dispatches the durable database outbox and handles provider collection, validation, derived metrics, generation, catalogue artwork reference discovery and post-publication invalidation. BullMQ jobs are retryable execution requests. PostgreSQL is authoritative for data and workflow state.
 
 | Package | Owns and exposes |
 | --- | --- |
@@ -26,7 +23,7 @@ Deploy three runtime processes independently. `apps/web` owns server-rendered pu
 | `packages/chart-engine` | Pure adjacent-day delta, coverage, ranking, release attribution and chart history calculations |
 | `packages/streaming-providers` | Capabilities, recording identity, exact count acquisition, source policy, typed failures and retry hints |
 | `packages/auth` | Better Auth integration and principal/session adapters. API services own permissions and domain resource scopes. |
-| `packages/object-storage` | S3-compatible object operations, quarantine, temporary upload/download instructions and publication |
+| `apps/api/src/artwork` | Artwork lifecycle, local filesystem adapter, quarantine and approved derivative delivery |
 | `packages/validation` | Runtime schemas for IDs, dates, integer strings, imports and DTOs |
 | `packages/shared-types` | Versioned commands, read models, public enums, provenance and job payloads |
 | `packages/config` | Fail-fast environment parsers and public/private config boundaries |
@@ -52,7 +49,7 @@ Next.js renders public pages from the versioned REST API. The server-only public
 
 Song and album/EP streaming and chart-history pages share one PostgreSQL repeatable-read snapshot. Correction commits can replace or remove a rank while a reader is browsing. The grouped history response keeps both projections at the same publication state and has one ETag. Individual history endpoints remain available.
 
-Recharts receives bounded numeric coordinates derived with BigInt. Tooltips and keyboard-accessible tables use the original decimal strings, and nulls break the graph line. Cumulative gains and lifetime source counters are distinct. Public pages display verified gains, with lifetime presentation dependent on explicit display rights. The artwork component accepts the approved fictional marker and otherwise renders a labelled placeholder. Durable outbox dispatch, edge-cache invalidation and artwork storage remain later integrations.
+Recharts receives bounded numeric coordinates derived with BigInt. Tooltips and keyboard-accessible tables use the original decimal strings, and nulls break the graph line. Cumulative gains and lifetime source counters are distinct. Public pages display verified gains, with lifetime presentation dependent on explicit display rights. Artwork uses qualified active asset references and responsive AVIF or WebP. A labelled placeholder covers catalog entries without approved artwork.
 
 ## Collection, generation and publication
 
@@ -62,7 +59,7 @@ Recharts receives bounded numeric coordinates derived with BigInt. Tooltips and 
 4. An authorized command switches the edition's publication pointer and records approval and outbox intent in one PostgreSQL transaction. Corrections switch the complete impacted set for a chart, including dependent revisions and rankings. An origin read sees a complete committed revision.
 5. Serve cacheable revision content and short-lived public latest/date aliases with ETags. Post-commit revalidation invalidates affected aliases, homepage, archives and analytics. Retry invalidation and bound residual staleness with TTLs. Govern rights-withdrawal deletion and CDN purge separately. [Database](DATABASE.md) · [Methodology](METHODOLOGY.md) · [Deployment](DEPLOYMENT.md).
 
-An uploader receives authorization for an allocated private quarantine key. The worker verifies metadata and bytes, decodes admitted images within resource bounds, and writes optimized asset variants under new keys. Approval enables public delivery. A future object provider change stays in the storage adapter and delivery configuration.
+The authorized API accepts a bounded upload into a private quarantine directory. Sharp verifies bytes, applies the crop, strips metadata and writes catalogue-sized AVIF and WebP variants under a generated UUID. The raw upload is then discarded. The API checks all variants before transactional approval and validates active rights and catalogue visibility at image delivery. `ArtworkStorage` is the replaceable boundary for the local adapter and a future object store.
 
 ## Frontend and operations
 
@@ -72,7 +69,7 @@ Begin with indexed PostgreSQL queries and cursor pagination. Add richer search i
 
 ## Compatibility review
 
-The following lines were reviewed against official documentation. The workspace pins runtime dependencies in `pnpm-lock.yaml`. Phase 4 adds Better Auth 1.7.28 and the NestJS OpenAPI integration. Recharts, Sharp, R2, Sentry and OpenTelemetry remain planned where applicable. Verification evidence and any platform limits are recorded in [PLANS.md](../PLANS.md).
+The following lines were reviewed against official documentation. The workspace pins runtime dependencies in `pnpm-lock.yaml`. Phase 4 adds Better Auth 1.7.28 and the NestJS OpenAPI integration. Recharts renders chart history and Sharp generates local artwork variants. Telemetry exporters remain optional rollout decisions. Verification evidence and any platform limits are recorded in [PLANS.md](../PLANS.md).
 
 | Area | Proposed starting point and evidence |
 | --- | --- |
@@ -81,7 +78,7 @@ The following lines were reviewed against official documentation. The workspace 
 | API | NestJS **12**, matched core/common/platform packages, Fastify **5** and compatible Swagger and Fastify plugins. Test auth body handling, proxy headers, OpenAPI output and shutdown. [Nest releases](https://github.com/nestjs/nest/releases) · [Platform manifest](https://github.com/nestjs/nest/blob/master/packages/platform-fastify/package.json) · [Nest OpenAPI](https://docs.nestjs.com/openapi/introduction) |
 | Data | PostgreSQL **17**, Prisma **7** and matched pg adapter, pooled runtime connections and direct migrations. Prisma 8 was listed as a release candidate during review. [PostgreSQL support](https://www.postgresql.org/support/versioning/) · [Prisma databases](https://docs.prisma.io/docs/orm/v7/reference/supported-databases) · [Prisma release status](https://www.prisma.io/docs/orm/release-status) |
 | Identity | Stable Better Auth **1.x** with the Prisma adapter and a route-specific Fastify bridge, subject to the integration and security gate. Compare the managed fallback in [SECURITY.md](SECURITY.md). [Prisma adapter](https://better-auth.com/docs/adapters/prisma) · [Fastify integration](https://better-auth.com/docs/integrations/fastify) |
-| Jobs and assets | BullMQ **5** with dedicated managed Redis compatible with queue persistence, recovery and noeviction. Use a separate application cache when justified. Sharp with OS/architecture-matched optional native packages. AWS SDK for JavaScript v3 with R2 integration tests. [BullMQ production guide](https://docs.bullmq.io/guide/going-to-production) · [Sharp](https://sharp.pixelplumbing.com/install/) · [R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/) |
+| Jobs and assets | BullMQ **5** with self-hosted Redis, persistence and noeviction. Sharp uses the pinned native packages for the runtime architecture. Artwork has a persistent local volume. [BullMQ production guide](https://docs.bullmq.io/guide/going-to-production) · [Sharp](https://sharp.pixelplumbing.com/install/) |
 | Build and test | pnpm **10** candidate and Turborepo **2**, frozen lockfile, controlled native builds, Vitest with compatible Vite, and Playwright with matched browser binaries. Use GitHub Actions and Docker Compose with a glibc image verified for Prisma and Sharp. [pnpm](https://pnpm.io/installation#compatibility) · [Turbo](https://turborepo.dev/docs/support-policy) · [Vitest](https://vitest.dev/guide/) · [Playwright](https://playwright.dev/docs/intro) |
 | Observability | Sentry Next and Node SDKs and one OpenTelemetry provider/export pipeline per process where needed. Test secret redaction and sampled overhead. [Sentry](https://docs.sentry.io/platforms/javascript/guides/nextjs/) · [OpenTelemetry](https://opentelemetry.io/docs/languages/js/getting-started/nodejs/) |
 

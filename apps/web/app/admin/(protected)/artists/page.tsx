@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
+import { ArtworkPanel } from "../../_components/artwork";
 import {
   ArchiveControl,
-  ArtworkField,
   CatalogueBrowser,
   CatalogueStatus,
   Messages,
@@ -54,7 +54,6 @@ function ArtistDetails({
         ...(record ? {} : { slug: value(form, "slug") }),
         displayName: value(form, "displayName"),
         biography: value(form, "biography") || null,
-        artworkRef: value(form, "artworkRef") || null,
         profiles: profiles.flatMap(([platform]) => {
           const url = value(form, platform);
           return url ? [{ platform, url }] : [];
@@ -74,6 +73,7 @@ function ArtistDetails({
           sections={[
             { id: "artist-profile", label: "Artist profile" },
             { id: "artist-discography", label: "Discography and credits" },
+            { id: "artist-artwork", label: "Artwork" },
           ]}
         />
       )}
@@ -128,7 +128,6 @@ function ArtistDetails({
                     </Field>
                   ))}
                 </fieldset>
-                <ArtworkField value={record?.artworkRef} />
                 <label className="ops-check">
                   <input name="distinct" type="checkbox" />
                   Confirm a distinct artist if this name already exists
@@ -182,6 +181,11 @@ function ArtistDetails({
           )}
         </Panel>
       </div>
+      {record && (
+        <div id="artist-artwork" className="catalogue-section">
+          <ArtworkPanel kind="artist" id={record.id} writable={editable} />
+        </div>
+      )}
       {record && (
         <div id="artist-discography" className="catalogue-section">
           <Panel title="Discography and collaborations">

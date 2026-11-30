@@ -94,6 +94,9 @@ export default async function ArtistPage({
         kind="artist"
         descriptor="Artist"
         artworkRef={artist.artworkRef}
+        artworkWidth={artist.artworkWidth}
+        artworkBannerRef={artist.artworkBannerRef}
+        artworkBannerWidth={artist.artworkBannerWidth}
       >
         {artist.biography && (
           <p className="pub-detail-biography">{artist.biography}</p>

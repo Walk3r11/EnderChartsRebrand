@@ -10,8 +10,20 @@ export type ChartKey = keyof typeof CHARTS;
 export type PublicResult<T> =
   { status: "ok"; data: T } | { status: "missing" | "invalid" | "unavailable" };
 
-export type ArtistCard = { id: string; slug: string; displayName: string };
-export type TrackCard = { id: string; slug: string; title: string };
+export type ArtistCard = {
+  id: string;
+  slug: string;
+  displayName: string;
+  artworkRef?: string | null;
+  artworkWidth?: number;
+};
+export type TrackCard = {
+  id: string;
+  slug: string;
+  title: string;
+  artworkRef?: string | null;
+  artworkWidth?: number;
+};
 export type ReleaseCard = TrackCard & {
   familyId: string;
   kind: "ALBUM" | "EP" | "SINGLE";
@@ -23,6 +35,8 @@ type PlatformLink = { platform: string; url: string };
 export type PublicArtist = ArtistCard & {
   biography: string | null;
   artworkRef: string | null;
+  artworkBannerRef?: string | null;
+  artworkBannerWidth?: number;
   profiles: PlatformLink[];
 };
 export type PublicTrack = TrackCard & {

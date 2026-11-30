@@ -18,6 +18,24 @@ export type DiscoveryEnrollment = {
 
 const fixtureArtistSlug = "fixture-71-nova-static";
 
+async function rememberArtwork(
+  tx: Prisma.TransactionClient,
+  enrollmentId: string,
+  subjectKind: "artist" | "track" | "release",
+  subjectId: string,
+  sourceId: string,
+  artwork:
+    Readonly<Partial<Record<"photo" | "banner" | "cover", string>>> | undefined,
+) {
+  for (const [slot, url] of Object.entries(artwork ?? {})) {
+    await tx.$executeRaw`
+      SELECT public.record_fixture_artwork_reference(
+        ${enrollmentId}::uuid, ${subjectKind}::text, ${subjectId}::uuid, ${sourceId}::text, ${slot}::text, ${url}::text
+      )
+    `;
+  }
+}
+
 function laterDate(left: Date, right: Date | null | undefined) {
   return right && right > left ? right : left;
 }
@@ -165,7 +183,7 @@ async function materializeRelease(
       )
     )
       throw new CatalogueConflict("identity_conflict");
-    return;
+    return existing.id;
   }
 
   const foundFamily = await tx.releaseFamily.findUnique({
@@ -177,7 +195,7 @@ async function materializeRelease(
     (await tx.releaseFamily.create({
       data: { slug: familySlug, title: release.title },
     }));
-  await tx.release.create({
+  const created = await tx.release.create({
     data: {
       familyId: family.id,
       slug,
@@ -195,7 +213,7 @@ async function materializeRelease(
     },
   });
 
-  if (release.kind === "SINGLE") return;
+  if (release.kind === "SINGLE") return created.id;
   for (const trackId of trackIds) {
     const attributions = await tx.releaseTrackAttribution.findMany({
       where: {
@@ -222,6 +240,7 @@ async function materializeRelease(
       });
     }
   }
+  return created.id;
 }
 
 export async function materializeFixtureCatalogue(
@@ -252,13 +271,28 @@ export async function materializeFixtureCatalogue(
     WHERE id = ${row.id}::uuid
   `;
 
+  await rememberArtwork(
+    tx,
+    row.id,
+    "artist",
+    artist.id,
+    row.externalId,
+    catalogue.artwork,
+  );
+
   const day = nextCatalogueBoundary(now);
   const trackIds = new Map<string, string>();
   for (const [externalId, track] of plan.tracks) {
     const from = laterDate(day, plan.earliestReleases.get(externalId));
-    trackIds.set(
+    const trackId = await resolveTrack(tx, row, artist.id, track, from);
+    trackIds.set(externalId, trackId);
+    await rememberArtwork(
+      tx,
+      row.id,
+      "track",
+      trackId,
       externalId,
-      await resolveTrack(tx, row, artist.id, track, from),
+      track.artwork,
     );
   }
   for (const release of plan.releases) {
@@ -268,6 +302,21 @@ export async function materializeFixtureCatalogue(
       if (!trackId) throw new CatalogueConflict("invalid_catalogue");
       return trackId;
     });
-    await materializeRelease(tx, row, artist.id, release, members, from);
+    const releaseId = await materializeRelease(
+      tx,
+      row,
+      artist.id,
+      release,
+      members,
+      from,
+    );
+    await rememberArtwork(
+      tx,
+      row.id,
+      "release",
+      releaseId,
+      release.externalId,
+      release.artwork,
+    );
   }
 }

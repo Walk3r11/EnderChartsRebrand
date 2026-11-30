@@ -58,12 +58,25 @@ export function createFixtureCatalogueProvider({
       const date = at.toISOString().slice(0, 10);
       const seed = artist.platform === "SPOTIFY" ? 71001 : 71101;
       const source = artist.platform === "SPOTIFY" ? "sp" : "sc";
+      const artworkUrl = (
+        kind: "artist" | "track" | "release",
+        id: string,
+        slot: "photo" | "banner" | "cover",
+      ) =>
+        `https://media.endercharts.invalid/phase71/${artist.platform.toLowerCase()}/${kind}/${id}-${slot}.webp`;
       const tracks: DiscoveredRecording[] = titles
         .slice(0, date >= newReleaseDate ? titles.length : 5)
         .map((title, index) => ({
           externalId: "phase7-normal-" + (seed + index),
           title,
           isrc: "QZECY26" + String(index + 1).padStart(5, "0"),
+          artwork: {
+            cover: artworkUrl(
+              "track",
+              "phase7-normal-" + (seed + index),
+              "cover",
+            ),
+          },
         }));
       const releases: DiscoveredRelease[] = [
         {
@@ -96,7 +109,20 @@ export function createFixtureCatalogueProvider({
           releaseDate: newReleaseDate,
           tracks: tracks.slice(5),
         });
-      return { displayName, releases, tracks };
+      return {
+        displayName,
+        artwork: {
+          photo: artworkUrl("artist", artist.externalId, "photo"),
+          banner: artworkUrl("artist", artist.externalId, "banner"),
+        },
+        releases: releases.map((release) => ({
+          ...release,
+          artwork: {
+            cover: artworkUrl("release", release.externalId, "cover"),
+          },
+        })),
+        tracks,
+      };
     },
   };
 }

@@ -113,6 +113,8 @@ const publicSubject = z.strictObject({
   type: z.enum(["track", "release-family"]),
   slug: z.string(),
   title: z.string(),
+  artworkRef: uuid.optional(),
+  artworkWidth: z.number().int().positive().optional(),
   release: z.strictObject({ id: uuid, slug: z.string() }).nullable(),
 });
 const edition = z.strictObject({

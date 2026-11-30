@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
+import { ArtworkPanel } from "../../../_components/artwork";
 import {
   ArchiveControl,
   CatalogueBrowser,
@@ -48,73 +49,82 @@ function FamilyDetails({
   }
 
   return (
-    <Panel title={record?.title ?? "Add release family"}>
-      {record && (
-        <div className="ops-actions">
-          <CatalogueStatus record={record} />
-          <span className="ops-muted">{record.slug}</span>
-        </div>
-      )}
-      {!readonly && !record?.archivedAt && (
-        <form
-          className="ops-form ops-divider-pad"
-          onSubmit={save}
-          aria-busy={mutation.pending}
-        >
-          <Messages {...mutation} />
-          <Field label="Family title">
-            <input
-              name="title"
-              required
-              maxLength={160}
-              defaultValue={record?.title}
-            />
-          </Field>
-          {!record && <SlugField />}
-          {!record?.publishedAt && (
-            <label className="ops-check">
-              <input type="checkbox" name="publish" />
-              Make family publicly visible
-            </label>
-          )}
+    <>
+      <Panel title={record?.title ?? "Add release family"}>
+        {record && (
           <div className="ops-actions">
-            <button
-              type="submit"
-              className="ops-button"
-              disabled={mutation.pending}
-            >
-              {record ? "Save release family" : "Register release family"}
-            </button>
-            {record && (
-              <ArchiveControl
-                pending={mutation.pending}
-                onArchive={archiveAction(endpoint, mutation, onChange)}
-              />
-            )}
+            <CatalogueStatus record={record} />
+            <span className="ops-muted">{record.slug}</span>
           </div>
-        </form>
-      )}
+        )}
+        {!readonly && !record?.archivedAt && (
+          <form
+            className="ops-form ops-divider-pad"
+            onSubmit={save}
+            aria-busy={mutation.pending}
+          >
+            <Messages {...mutation} />
+            <Field label="Family title">
+              <input
+                name="title"
+                required
+                maxLength={160}
+                defaultValue={record?.title}
+              />
+            </Field>
+            {!record && <SlugField />}
+            {!record?.publishedAt && (
+              <label className="ops-check">
+                <input type="checkbox" name="publish" />
+                Make family publicly visible
+              </label>
+            )}
+            <div className="ops-actions">
+              <button
+                type="submit"
+                className="ops-button"
+                disabled={mutation.pending}
+              >
+                {record ? "Save release family" : "Register release family"}
+              </button>
+              {record && (
+                <ArchiveControl
+                  pending={mutation.pending}
+                  onArchive={archiveAction(endpoint, mutation, onChange)}
+                />
+              )}
+            </div>
+          </form>
+        )}
+        {record && (
+          <section className="ops-divider-pad">
+            <h3>Release editions</h3>
+            {record.releases.length ? (
+              <ol className="ops-sublist">
+                {record.releases.map((release) => (
+                  <li key={release.id}>
+                    <Link href={`/admin/releases?id=${release.id}`}>
+                      {release.title} · {release.edition.toLowerCase()}
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="ops-muted">
+                No releases are registered in this family.
+              </p>
+            )}
+          </section>
+        )}
+      </Panel>
       {record && (
-        <section className="ops-divider-pad">
-          <h3>Release editions</h3>
-          {record.releases.length ? (
-            <ol className="ops-sublist">
-              {record.releases.map((release) => (
-                <li key={release.id}>
-                  <Link href={`/admin/releases?id=${release.id}`}>
-                    {release.title} · {release.edition.toLowerCase()}
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="ops-muted">
-              No releases are registered in this family.
-            </p>
-          )}
-        </section>
+        <ArtworkPanel
+          kind="release-family"
+          id={record.id}
+          writable={!readonly && !record.archivedAt}
+        />
       )}
-    </Panel>
+    </>
   );
 }
 

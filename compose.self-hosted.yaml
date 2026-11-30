@@ -1,0 +1,70 @@
+services:
+  postgres:
+    ports: !reset []
+    volumes:
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/postgres.key:/config/endercharts-tls/postgres.key:ro
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/postgres.crt:/config/endercharts-tls/postgres.crt:ro
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        install -d -m 0700 -o postgres -g postgres /run/endercharts-tls
+        install -m 0600 -o postgres -g postgres /config/endercharts-tls/postgres.key /run/endercharts-tls/postgres.key
+        install -m 0644 -o postgres -g postgres /config/endercharts-tls/postgres.crt /run/endercharts-tls/postgres.crt
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/run/endercharts-tls/postgres.crt -c ssl_key_file=/run/endercharts-tls/postgres.key
+
+  redis:
+    user: "0"
+    ports: !reset []
+    volumes:
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/redis.key:/config/endercharts-tls/redis.key:ro
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/redis.crt:/config/endercharts-tls/redis.crt:ro
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/config/endercharts-tls/ca.crt:ro
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        case "$$REDIS_PASSWORD" in ''|*[!0-9a-f]*) exit 1 ;; esac
+        test "$${#REDIS_PASSWORD}" -ge 32
+        install -d -m 0700 -o redis -g redis /run/endercharts-tls
+        install -m 0600 -o redis -g redis /config/endercharts-tls/redis.key /run/endercharts-tls/redis.key
+        install -m 0644 -o redis -g redis /config/endercharts-tls/redis.crt /run/endercharts-tls/redis.crt
+        umask 077
+        printf 'port 0\ntls-port 6379\ntls-cert-file /run/endercharts-tls/redis.crt\ntls-key-file /run/endercharts-tls/redis.key\ntls-auth-clients no\nappendonly yes\nmaxmemory-policy noeviction\nrequirepass %s\n' "$$REDIS_PASSWORD" > /run/endercharts-tls/redis.conf
+        chown redis:redis /run/endercharts-tls/redis.conf
+        exec docker-entrypoint.sh redis-server /run/endercharts-tls/redis.conf
+    command: []
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --tls --cacert /config/endercharts-tls/ca.crt -h redis ping | grep -qx PONG'
+
+  migrate:
+    environment:
+      APP_ENV: production
+      DIRECT_DATABASE_URL: postgresql://endercharts_migrator:${POSTGRES_MIGRATOR_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts?sslmode=verify-full&sslrootcert=/run/endercharts-ca.crt
+    volumes:
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro
+
+  web:
+    environment:
+      APP_ENV: production
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+
+  api:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      DATABASE_URL: postgresql://endercharts_app:${POSTGRES_APP_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts?sslmode=verify-full&sslrootcert=/run/endercharts-ca.crt
+    volumes:
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro
+
+  worker:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      QUEUE_REDIS_URL: rediss://:${REDIS_PASSWORD:?Run pnpm setup:local}@redis:6379
+      NODE_EXTRA_CA_CERTS: /run/endercharts-ca.crt
+    volumes:
+      - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro

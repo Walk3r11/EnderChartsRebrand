@@ -60,6 +60,17 @@ import {
   trackDetail,
 } from "./admin/catalog-queries.js";
 
+import {
+  artworkCover,
+  artistArtwork,
+  releaseArtwork,
+  trackArtwork,
+  withArtistArtwork,
+  withFamilyArtwork,
+  withReleaseArtwork,
+  withTrackArtwork,
+} from "./catalog-artwork.js";
+
 const visible = {
   get publishedAt() {
     return { lte: new Date() };
@@ -315,12 +326,21 @@ async function registerReleaseRecord(tx: ApiTransaction, input: ReleaseInput) {
   });
 }
 
+const publicArtworkRef = z.union([id, z.literal("fictional-placeholder")]);
 const artistProjection = z.object({
   id,
   slug: z.string(),
   displayName: z.string(),
+  artworkRef: publicArtworkRef.optional(),
+  artworkWidth: z.number().int().positive().optional(),
 });
-const trackProjection = z.object({ id, slug: z.string(), title: z.string() });
+const trackProjection = z.object({
+  id,
+  slug: z.string(),
+  title: z.string(),
+  artworkRef: publicArtworkRef.optional(),
+  artworkWidth: z.number().int().positive().optional(),
+});
 const releaseProjection = trackProjection.extend({
   familyId: id,
   kind: z.enum(["ALBUM", "EP", "SINGLE"]),
@@ -374,7 +394,9 @@ export class CatalogPublicController {
   @ApiPublicResponse(
     artistProjection.extend({
       biography: z.string().nullable(),
-      artworkRef,
+      artworkRef: publicArtworkRef.nullable(),
+      artworkBannerRef: id.optional(),
+      artworkBannerWidth: z.number().int().positive().optional(),
       profiles: z.array(platformProjection),
     }),
   )
@@ -383,7 +405,7 @@ export class CatalogPublicController {
       await this.context.database.artist.findFirst({
         where: { id: parse(id, raw), ...visible },
         select: {
-          ...artistCard,
+          ...artistArtwork,
           biography: true,
           artworkRef: true,
           socialProfiles: {
@@ -394,7 +416,10 @@ export class CatalogPublicController {
         },
       }),
     );
-    return { ...artist, profiles: publicArtistProfiles(socialProfiles) };
+    return {
+      ...withArtistArtwork(artist),
+      profiles: publicArtistProfiles(socialProfiles),
+    };
   }
 
   @Get("artists/:id/tracks")
@@ -413,12 +438,12 @@ export class CatalogPublicController {
         );
         const tracks = await tx.track.findMany({
           where: { ...visible, artistCredits: { some: { artistId } } },
-          select: trackCard,
+          select: trackArtwork(),
           orderBy: [{ title: "asc" }, { id: "asc" }],
           skip: offset,
           take: limit + 1,
         });
-        return page(tracks, limit, offset);
+        return page(tracks.map(withTrackArtwork), limit, offset);
       },
       { isolationLevel: "RepeatableRead" },
     );
@@ -439,16 +464,16 @@ export class CatalogPublicController {
       orderBy: [{ releaseDate: "desc" }, { id: "asc" }],
       skip: offset,
       take: limit + 1,
-      select: releaseCard,
+      select: releaseArtwork,
     });
-    return page(rows.map(releaseView), limit, offset);
+    return page(rows.map(withReleaseArtwork).map(releaseView), limit, offset);
   }
 
   @Get("tracks/:id")
   @ApiPublicResponse(
     trackProjection.extend({
       artists: z.array(artistProjection),
-      artworkRef,
+      artworkRef: publicArtworkRef.nullable(),
       releaseDate: date.nullable(),
       platformLinks: z.array(platformProjection),
     }),
@@ -459,7 +484,7 @@ export class CatalogPublicController {
       await this.context.database.track.findFirst({
         where: { id: parse(id, raw), ...visible },
         select: {
-          ...trackCard,
+          ...trackArtwork(today),
           releaseDate: true,
           artworkRef: true,
           artistCredits: {
@@ -482,11 +507,13 @@ export class CatalogPublicController {
         },
       }),
     );
+    const image = withTrackArtwork(track);
     return {
       id: track.id,
       slug: track.slug,
       title: track.title,
-      artworkRef: track.artworkRef,
+      artworkRef: image.artworkRef ?? null,
+      ...(image.artworkWidth ? { artworkWidth: image.artworkWidth } : {}),
       releaseDate: track.releaseDate?.toISOString().slice(0, 10) ?? null,
       artists: track.artistCredits.map((item) => item.artist),
       platformLinks: track.recordingAssignments.flatMap(({ recording }) => {
@@ -516,12 +543,16 @@ export class CatalogPublicController {
             family: visible,
             trackListing: { some: { trackId } },
           },
-          select: releaseCard,
+          select: releaseArtwork,
           orderBy: [{ releaseDate: "desc" }, { id: "asc" }],
           skip: offset,
           take: limit + 1,
         });
-        return page(releases.map(releaseView), limit, offset);
+        return page(
+          releases.map(withReleaseArtwork).map(releaseView),
+          limit,
+          offset,
+        );
       },
       { isolationLevel: "RepeatableRead" },
     );
@@ -538,7 +569,7 @@ export class CatalogPublicController {
           track: trackProjection,
         }),
       ),
-      artworkRef,
+      artworkRef: publicArtworkRef.nullable(),
       platformLinks: z.array(platformProjection),
     }),
   )
@@ -547,7 +578,7 @@ export class CatalogPublicController {
       await this.context.database.release.findFirst({
         where: { id: parse(id, raw), ...visible, family: visible },
         select: {
-          ...releaseCard,
+          ...releaseArtwork,
           artworkRef: true,
           spotifyUrl: true,
           soundcloudUrl: true,
@@ -564,7 +595,7 @@ export class CatalogPublicController {
             select: {
               discNumber: true,
               trackNumber: true,
-              track: { select: trackCard },
+              track: { select: trackArtwork() },
             },
           },
         },
@@ -578,9 +609,12 @@ export class CatalogPublicController {
       ...identity
     } = release;
     return {
-      ...releaseView(identity),
+      ...releaseView(withReleaseArtwork(identity)),
       artists: artistCredits.map((item) => item.artist),
-      tracks: trackListing,
+      tracks: trackListing.map(({ track, ...position }) => ({
+        ...position,
+        track: withTrackArtwork(track),
+      })),
       platformLinks: publicReleaseLinks(spotifyUrl, soundcloudUrl),
     };
   }
@@ -594,9 +628,10 @@ export class CatalogPublicController {
         where: { id: parse(id, raw), ...visible },
         select: {
           ...familyCard,
+          artworkAssets: artworkCover,
           releases: {
             where: visible,
-            select: releaseCard,
+            select: releaseArtwork,
             orderBy: [{ releaseDate: "desc" }, { id: "asc" }],
             skip: offset,
             take: limit + 1,
@@ -606,8 +641,12 @@ export class CatalogPublicController {
     );
     const { releases, ...family } = row;
     return {
-      ...family,
-      releases: page(releases.map(releaseView), limit, offset),
+      ...withFamilyArtwork(family),
+      releases: page(
+        releases.map(withReleaseArtwork).map(releaseView),
+        limit,
+        offset,
+      ),
     };
   }
 
@@ -630,23 +669,27 @@ export class CatalogPublicController {
       db.artist.findMany({
         ...scope,
         where: { ...visible, displayName: match },
-        select: artistCard,
+        select: artistArtwork,
       }),
       db.track.findMany({
         ...scope,
         where: { ...visible, title: match },
-        select: trackCard,
+        select: trackArtwork(),
       }),
       db.release.findMany({
         ...scope,
         where: { ...visible, family: visible, title: match },
-        select: releaseCard,
+        select: releaseArtwork,
       }),
     ]);
     return {
-      artists: page(artists, limit, offset),
-      tracks: page(tracks, limit, offset),
-      releases: page(releases.map(releaseView), limit, offset),
+      artists: page(artists.map(withArtistArtwork), limit, offset),
+      tracks: page(tracks.map(withTrackArtwork), limit, offset),
+      releases: page(
+        releases.map(withReleaseArtwork).map(releaseView),
+        limit,
+        offset,
+      ),
     };
   }
 }

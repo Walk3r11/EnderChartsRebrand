@@ -28,6 +28,12 @@ import {
   CatalogPublicController,
   OwnedArtistController,
 } from "./catalog.js";
+import {
+  ArtworkAdminController,
+  ArtworkPublicController,
+  registerArtworkUpload,
+} from "./artwork/routes.js";
+import { ARTWORK_SERVICE, ArtworkService } from "./artwork/service.js";
 import { chartControllers } from "./charts/index.js";
 import { API_CONTEXT, type ApiContext } from "./context.js";
 import { configureApiTransport } from "./transport.js";
@@ -100,7 +106,10 @@ class HealthController {
 
 @Module({})
 class ApiModule {
-  static register(dependencies: ApiDependencies): DynamicModule {
+  static register(
+    dependencies: ApiDependencies,
+    artwork?: ArtworkService,
+  ): DynamicModule {
     return {
       module: ApiModule,
       controllers: dependencies.context
@@ -113,6 +122,8 @@ class ApiModule {
             OverviewController,
             IntakeController,
             CollectionController,
+            ArtworkAdminController,
+            ArtworkPublicController,
             CatalogPublicController,
             CatalogAdminController,
             OwnedArtistController,
@@ -122,6 +133,7 @@ class ApiModule {
       providers: [
         DatabaseHealth,
         { provide: apiDependencies, useValue: dependencies },
+        ...(artwork ? [{ provide: ARTWORK_SERVICE, useValue: artwork }] : []),
         ...(dependencies.context
           ? [{ provide: API_CONTEXT, useValue: dependencies.context }]
           : []),
@@ -134,11 +146,17 @@ export async function createApi(
   dependencies: ApiDependencies,
   logger: ConsoleLogger | false = new ConsoleLogger({ json: true }),
 ): Promise<NestFastifyApplication> {
+  const artwork = dependencies.context
+    ? new ArtworkService(dependencies.context)
+    : undefined;
   const app = await NestFactory.create<NestFastifyApplication>(
-    ApiModule.register(dependencies),
+    ApiModule.register(dependencies, artwork),
     new FastifyAdapter({ logger: false, bodyLimit: 65_536, trustProxy: false }),
     { abortOnError: false, logger },
   );
-  if (dependencies.context) configureApiTransport(app, dependencies.context);
+  if (dependencies.context && artwork) {
+    configureApiTransport(app, dependencies.context);
+    registerArtworkUpload(app.getHttpAdapter().getInstance(), artwork);
+  }
   return app;
 }

@@ -51,6 +51,8 @@ export default async function FamilyPage({
         kind="release-family"
         title={family.title}
         descriptor="Release family"
+        artworkRef={family.artworkRef}
+        artworkWidth={family.artworkWidth}
       />
       <DetailSection id="releases" title="Public editions">
         <ReleaseList

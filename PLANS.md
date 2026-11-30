@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized the Phase 7.1 legacy collector migration after the Phase 7 implementation and legacy audit. Phase 8 requires separate approval. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized the Phase 7.1 legacy collector migration after the Phase 7 implementation and legacy audit. The owner approved Phase 8 after the Phase 7.1 verification gate. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -13,7 +13,7 @@ The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was
 | 5. Admin and manual intake | Owner approved. Administration redesign verified locally. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
 | 6. Public website and history | Implemented, verified and pushed. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
 | 7. Streaming automation and jobs | Implemented and verified with isolated fixtures. Owner acceptance and real source rights pending. | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
-| 8. Object storage and artwork | Pending 4; can overlap 6–7 with agreed asset interface | Build R2 adapter, quarantine intake, claims, optimized variants, CDN promotion, revoke and private downloads | Authenticated upload verifies bytes, type, size, quota, immutable promotion, ownership and expiry. Test real R2 semantics on approved staging before launch. |
+| 8. Artwork and media | Implemented and verified | Local filesystem adapter, quarantine, responsive WebP and AVIF, rights review, retirement and restore | Verify authorization, file limits, variant delivery, cache revocation and restore on self-hosted Linux. |
 | 9. Security, load and readiness | Pending feature completion | Independent review of authorization, data integrity, provider metadata and operations. Run browser/accessibility, query analysis, representative load, failure recovery and restore drills. | Critical gates pass, remaining risks signed off and measured operating targets documented with evidence. |
 | 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
 
@@ -242,6 +242,19 @@ The dedicated replay enrolls both Nova Static profiles and discovers seven canon
 
 Formatting, lint, TypeScript, Prisma validation and native builds passed. Verification covered the workspace suite, the database-backed auth check, 23 API integrations, 8 database checks, 11 chart-service checks, 5 queue checks and 21 browser cases. The local production web build used webpack.
 
-Live catalogue discovery and collection remain blocked on an authorized source. Spotify's documented Web API has catalogue metadata and no exact recording counter. SoundCloud requires approved credentials, verified counter timing and rights to store data and publish derived rankings. artist.tools needs explicit automated access and usage rights and a verified stable feed. Every live source must pass a low-stream coverage pilot before activation. Phase 8 is pending owner approval.
+Live catalogue discovery and collection remain blocked on an authorized source. Spotify's documented Web API has catalogue metadata and no exact recording counter. SoundCloud requires approved credentials, verified counter timing and rights to store data and publish derived rankings. artist.tools needs explicit automated access and usage rights and a verified stable feed. Every live source must pass a low-stream coverage pilot before activation. The owner authorized Phase 8 after the Linux Compose and hosted CI gate.
 
 [Dedicated preview](README.md#phase-71-artist-enrollment-preview) · [Verification](docs/TESTING.md#phase-71-legacy-collector-migration) · [Source requirements](docs/STREAMING_PROVIDERS.md#phase-71-adapter-migration)
+
+
+## Phase 8 artwork and media management
+
+Phase 7.1 commit `905132e` passed ARM64 Linux Compose locally and the hosted AMD64 main workflow. [Hosted run](https://github.com/Walk3r11/EnderChartsRebrand/actions/runs/46297259872)
+
+Phase 8 uses local persistent storage on the same Linux host as PostgreSQL, Redis, Next.js, NestJS and BullMQ. Operators can crop and stage images, preview variants privately, approve display rights and retire obsolete assets. Public artwork resolves through revision-specific first-party routes. Discovery records scoped reference metadata without acquiring or publishing external artwork by default.
+
+The workspace suite, database-backed authentication, 23 prior API cases, artwork lifecycle integration, 23 browser checks and the Phase 7.1 collection replay passed. The Phase 7.1 database upgrade retained catalogue rows and the restricted worker grants. The preview rendered nine fictional assets and verified 54 WebP and AVIF variants. An ARM64 Compose run exercised approval and public delivery, PostgreSQL and Redis, the BullMQ smoke job, and an isolated restore that retained variant checksums and database ACLs. The self-hosted TLS overlay started PostgreSQL, Redis and the app services, and an authenticated worker smoke job passed. AMD64 Compose was verified under Rosetta with x64 application and service images, ten migrations, BullMQ, approved AVIF delivery and a separate restore with matching checksums and restricted ACLs. A changed archive was refused during the ARM64 checksum test.
+
+[Preview instructions](README.md#phase-8-artwork-preview) · [Security](docs/SECURITY.md#artwork-and-private-storage) · [Database](docs/DATABASE.md#phase-8-artwork-records) · [Verification](docs/TESTING.md#phase-8-artwork-and-media)
+
+Phase 9 requires separate owner approval.

@@ -587,40 +587,6 @@ export function CreditPicker({
   );
 }
 
-export function ArtworkField({
-  value,
-}: {
-  value?: "fictional-placeholder" | null | undefined;
-}) {
-  const [reference, setReference] = useState(value ?? "");
-  return (
-    <div className="ops-artwork-field">
-      {reference && (
-        <span
-          role="img"
-          aria-label="Fictional artwork placeholder"
-          className="ops-artwork-placeholder"
-        />
-      )}
-      <Field
-        label="Artwork reference"
-        hint="Use the bundled fictional placeholder for development records."
-      >
-        <select
-          name="artworkRef"
-          value={reference}
-          onChange={(event) => setReference(event.target.value)}
-        >
-          <option value="">No artwork</option>
-          <option value="fictional-placeholder">
-            Bundled fictional placeholder
-          </option>
-        </select>
-      </Field>
-    </div>
-  );
-}
-
 export function SlugField() {
   return (
     <Field label="Identifier" hint="Lowercase letters, numbers, and hyphens.">

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { ArtworkPanel } from "../../_components/artwork";
 import {
   ArchiveControl,
-  ArtworkField,
   CatalogueBrowser,
   CatalogueStatus,
   CreditPicker,
@@ -355,7 +355,6 @@ function SongDetails({
         releaseDate: value(form, "releaseDate") || null,
         isrc: value(form, "isrc").toUpperCase() || null,
         explicit: explicit ? explicit === "yes" : null,
-        artworkRef: value(form, "artworkRef") || null,
         artistIds: credits.map(({ id }) => id),
         ...(form.has("distinct") ? { confirmDistinctTrack: true } : {}),
         ...(form.has("publish") ? { publish: true } : {}),
@@ -372,6 +371,7 @@ function SongDetails({
           sections={[
             { id: "song-details", label: "Song details" },
             { id: "platform-recordings", label: "Platform recordings" },
+            { id: "song-artwork", label: "Artwork" },
             { id: "release-attribution", label: "Release attribution" },
           ]}
         />
@@ -434,7 +434,6 @@ function SongDetails({
                   <option value="yes">Yes</option>
                 </select>
               </Field>
-              <ArtworkField value={record?.artworkRef} />
               <label className="ops-check">
                 <input type="checkbox" name="distinct" />
                 Confirm a distinct performance if the title and primary artist
@@ -490,6 +489,11 @@ function SongDetails({
           )}
         </Panel>
       </div>
+      {record && (
+        <div id="song-artwork" className="catalogue-section">
+          <ArtworkPanel kind="track" id={record.id} writable={editable} />
+        </div>
+      )}
       {record && (
         <>
           <div id="platform-recordings" className="catalogue-section">

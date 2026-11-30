@@ -9,6 +9,7 @@ import {
 import {
   normalizedIsrc,
   parseArtistEnrollmentUrl,
+  publicArtworkReference,
   releaseDate,
   type CatalogueProvider,
   type DiscoveredRecording,
@@ -29,13 +30,24 @@ function id(value: unknown): string {
   return value;
 }
 
+function spotifyImage(images: unknown): string | undefined {
+  if (!Array.isArray(images)) return;
+  for (const image of images.slice(0, 10)) {
+    if (!image || typeof image !== "object" || !("url" in image)) continue;
+    const candidate = publicArtworkReference(image.url, "https://i.scdn.co");
+    if (candidate) return candidate;
+  }
+}
+
 export function createSpotifyCatalogueProvider({
   transport,
   market,
   classifySingleGroup,
+  allowArtworkReferenceDiscovery = false,
 }: {
   transport: AuthorizedProviderTransport;
   market: string;
+  allowArtworkReferenceDiscovery?: boolean;
   // The Web API places singles and EPs in one release group. Only a
   // confirmed release classification may promote an entry to an EP.
   classifySingleGroup?: (release: {
@@ -128,6 +140,9 @@ export function createSpotifyCatalogueProvider({
           releaseTracks.push(track);
         }
         const title = requiredText(album.name);
+        const cover = allowArtworkReferenceDiscovery
+          ? spotifyImage(album.images)
+          : undefined;
         releases.set(externalId, {
           externalId,
           title,
@@ -140,10 +155,15 @@ export function createSpotifyCatalogueProvider({
               ? releaseDate(album.release_date)
               : null,
           tracks: releaseTracks,
+          ...(cover && { artwork: { cover } }),
         });
       }
+      const photo = allowArtworkReferenceDiscovery
+        ? spotifyImage(profile.images)
+        : undefined;
       return {
         displayName: requiredText(profile.name),
+        ...(photo && { artwork: { photo } }),
         releases: [...releases.values()],
         tracks: [...tracks.values()],
       };

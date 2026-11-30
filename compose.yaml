@@ -72,6 +72,7 @@ services:
       APP_ENV: local
       API_INTERNAL_ORIGIN: http://api:3001
       AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+      ARTWORK_MAX_UPLOAD_BYTES: ${ARTWORK_MAX_UPLOAD_BYTES:-6291456}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
@@ -97,6 +98,12 @@ services:
       AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run pnpm setup:local}
       DATABASE_URL: postgresql://endercharts_app:${POSTGRES_APP_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts
+      ARTWORK_STORAGE_ROOT: /var/lib/endercharts/media
+      ARTWORK_MAX_UPLOAD_BYTES: ${ARTWORK_MAX_UPLOAD_BYTES:-6291456}
+      ARTWORK_MAX_STORAGE_BYTES: ${ARTWORK_MAX_STORAGE_BYTES:-1073741824}
+      ARTWORK_MAX_PIXELS: ${ARTWORK_MAX_PIXELS:-16000000}
+    volumes:
+      - artwork-data:/var/lib/endercharts/media
     ports:
       - "127.0.0.1:${API_PORT:-3001}:3001"
     depends_on:
@@ -145,3 +152,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  artwork-data:

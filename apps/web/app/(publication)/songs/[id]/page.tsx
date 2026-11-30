@@ -76,6 +76,7 @@ export default async function SongPage({
         kind="track"
         descriptor="Song"
         artworkRef={song.artworkRef}
+        artworkWidth={song.artworkWidth}
       >
         <ArtistCredits artists={song.artists} />
         {song.releaseDate && (

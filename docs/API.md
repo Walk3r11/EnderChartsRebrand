@@ -112,3 +112,12 @@ Staff reads use `collection.read`. Administrator job actions use `collection.man
 `GET /enrollments` returns at most 50 redacted enrollment records using `collection.read`. Each item includes the canonical artist URL, platform, current discovery status, last successful discovery time and next scheduled attempt when applicable.
 
 `POST /enrollments` creates an enrollment from a JSON object with one `url` string. It requires `collection.manage` and an exact Origin. The transaction accepts Spotify artist profile and direct SoundCloud profile links, canonicalizes them and audits new enrollments. A repeated platform identity returns the existing record. An eligible fictional profile in the dedicated fixture is scheduled for discovery. Outside the dedicated fixture, profiles are stored as `blocked` with the `live_source_disabled` issue code pending source approval. Non-fixture URLs entered in the preview receive `fixture_artist_required`.
+
+
+## Phase 8 artwork
+
+Staff catalogue readers can list a target’s staged, active and retained artwork history through `GET /api/v1/admin/artwork` and retrieve private derivatives through `/api/v1/admin/artwork/:id/preview/:width/:format`. List input is `kind`, `id` and `slot`. Kinds are `artist`, `track`, `release` and `release-family`. Artists use `photo` and `banner`. Other targets use `cover`.
+
+Catalogue writers can `POST /api/v1/admin/artwork/uploads` with the same target query, optional normalized `x`, `y`, `w`, `h`, and a raw `application/octet-stream` body within the configured size. `POST /api/v1/admin/artwork/:id/approve` requires `{ "rightsRef": "…", "confirmed": true }`. `DELETE /api/v1/admin/artwork/:id` requires `{ "confirmed": true }` and retires the revision. These routes enforce the exact origin and one-time rights approval through the existing restricted application role.
+
+`GET /api/v1/artwork/:id/:width/:format` serves an approved revision only while its catalogue target is visible. Recognized variant routes use `320`, `640`, or `1280` and `webp` or `avif`. The asset URL requires revalidation and a retired revision returns `404`. Public catalogue and chart projections include a media ID and pixel width when artwork is available. The file service supplies the physical width for smaller sources without enlargement.

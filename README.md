@@ -188,3 +188,14 @@ pnpm collection:migration:preview
 ```
 
 Real URLs can be registered ahead of source approval. External jobs remain disabled. The preview never contacts Spotify, SoundCloud or artist.tools. [Phase 7.1 verification](docs/TESTING.md#phase-71-legacy-collector-migration)
+
+## Phase 8 artwork preview
+
+The dedicated local artwork preview uses fictional artists and releases. Use a separate loopback `endercharts_fixture_public_*` database with the current migrations and a restricted API role. Seed the public preview catalogue with `pnpm public:seed` using the fixture's owner credentials. Configure `.endercharts/phase8/preview.env` with mode 600, `ARTWORK_STORAGE_ROOT` pointing to a private absolute directory, and `ARTWORK_PREVIEW_EMAIL` and `ARTWORK_PREVIEW_PASSWORD` for the provisioned `.test` administrator. The preview keeps its own ports and volume.
+
+```sh
+pnpm artwork:preview
+node --env-file=.endercharts/phase8/preview.env scripts/artwork-preview-seed.mjs
+```
+
+Choose an artist, song, release or release family in the existing admin catalogue. Select an image, position the crop, upload it for private review, then approve with a display-rights reference. Artist profiles include photo and banner slots. The API delivers approved WebP and AVIF variants and uses existing placeholders for missing artwork. Filesystem storage, PostgreSQL and Redis use named volumes in Compose. [Deployment and restore](docs/DEPLOYMENT.md) · [Artwork tests](docs/TESTING.md#phase-8-artwork-and-media)

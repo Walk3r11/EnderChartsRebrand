@@ -47,6 +47,11 @@
   text-transform: uppercase;
 }
 
+.pub-detail-banner {
+  grid-column: 1 / -1;
+  aspect-ratio: 3;
+}
+
 .pub-detail-artwork {
   align-self: center;
   min-width: 0;
@@ -318,6 +323,17 @@
   text-decoration: none;
 }
 
+.pub-detail-list-subject {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.pub-detail-list-subject .ec-artwork {
+  flex: 0 0 2.3rem;
+}
+
 .pub-detail-list strong,
 .pub-search-results strong {
   overflow-wrap: anywhere;
@@ -482,6 +498,11 @@
 @media (max-width: 36rem) {
   .pub-detail-header {
     grid-template-columns: 1fr;
+  }
+
+  .pub-detail-banner {
+    grid-column: 1 / -1;
+    aspect-ratio: 3;
   }
 
   .pub-detail-artwork {

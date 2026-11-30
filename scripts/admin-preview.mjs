@@ -49,13 +49,17 @@ const privateKeys = new Set([
   "DIRECT_DATABASE_URL",
   "QUEUE_REDIS_URL",
   "WORKER_DATABASE_URL",
+  "ARTWORK_STORAGE_ROOT",
+  "ARTWORK_PREVIEW_EMAIL",
+  "ARTWORK_PREVIEW_PASSWORD",
 ]);
 const commonEnvironment = Object.fromEntries(
   Object.entries(env).filter(
     ([key]) =>
       !privateKeys.has(key) &&
       !key.startsWith("PHASE7_") &&
-      !key.startsWith("PHASE71_"),
+      !key.startsWith("PHASE71_") &&
+      !key.startsWith("PHASE8_"),
   ),
 );
 
@@ -102,6 +106,9 @@ start("API", `${appRoot}/apps/api/dist/main.js`, {
   PORT: apiPort,
   DATABASE_URL: env.DATABASE_URL,
   BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
+  ...(env.ARTWORK_STORAGE_ROOT
+    ? { ARTWORK_STORAGE_ROOT: env.ARTWORK_STORAGE_ROOT }
+    : {}),
 });
 start("worker", `${appRoot}/apps/worker/dist/main.js`, {
   HOST: loopback,

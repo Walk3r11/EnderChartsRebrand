@@ -29,7 +29,12 @@ const errors: Record<number, string> = {
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    rawBody?: Blob;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
   const response = await fetch(path, {
     method: options.method ?? "GET",
@@ -37,12 +42,17 @@ export async function api<T>(
     cache: "no-store",
     redirect: "error",
     ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.body === undefined
-      ? {}
-      : {
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(options.body),
-        }),
+    ...(options.rawBody
+      ? {
+          headers: { "content-type": "application/octet-stream" },
+          body: options.rawBody,
+        }
+      : options.body === undefined
+        ? {}
+        : {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(options.body),
+          }),
   });
   if (!response.ok) {
     throw new ApiError(
@@ -51,7 +61,7 @@ export async function api<T>(
         "The service is unavailable. Try again shortly.",
     );
   }
-  return (await response.json()) as T;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 export function errorMessage(error: unknown) {

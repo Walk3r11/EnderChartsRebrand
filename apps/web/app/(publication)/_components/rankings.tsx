@@ -106,7 +106,12 @@ export function RankingList({
               {entry.rank}
             </span>
             <div className="ec-ranked-subject">
-              <Artwork title={entry.subject.title} kind={entry.subject.type} />
+              <Artwork
+                title={entry.subject.title}
+                kind={entry.subject.type}
+                artworkRef={entry.subject.artworkRef}
+                artworkWidth={entry.subject.artworkWidth}
+              />
               <div>
                 <Link
                   href={subjectHref(entry.subject)}

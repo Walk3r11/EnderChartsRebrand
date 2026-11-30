@@ -27,6 +27,8 @@ type SearchHit = {
   href: string;
   detail: string;
   kind: "artist" | "track" | "release";
+  artworkRef?: string | null | undefined;
+  artworkWidth?: number | undefined;
 };
 
 function Results({
@@ -51,7 +53,13 @@ function Results({
           {items.map((item) => (
             <li key={item.id}>
               <Link prefetch={false} href={item.href} aria-label={item.title}>
-                <Artwork title={item.title} kind={item.kind} />
+                <Artwork
+                  decorative
+                  title={item.title}
+                  kind={item.kind}
+                  artworkRef={item.artworkRef}
+                  artworkWidth={item.artworkWidth}
+                />
                 <span>
                   <strong>{item.title}</strong>
                   <small>{item.detail}</small>
@@ -125,6 +133,8 @@ export default async function SearchPage({
         href: "/artists/" + item.id,
         detail: "Artist",
         kind: "artist",
+        artworkRef: item.artworkRef,
+        artworkWidth: item.artworkWidth,
       })) ?? [],
     tracks:
       data?.tracks.items.map((item) => ({
@@ -133,6 +143,8 @@ export default async function SearchPage({
         href: "/songs/" + item.id,
         detail: "Song",
         kind: "track",
+        artworkRef: item.artworkRef,
+        artworkWidth: item.artworkWidth,
       })) ?? [],
     releases:
       data?.releases.items.map((item) => ({
@@ -141,6 +153,8 @@ export default async function SearchPage({
         href: "/releases/" + item.id,
         detail: kinds[item.kind],
         kind: "release",
+        artworkRef: item.artworkRef,
+        artworkWidth: item.artworkWidth,
       })) ?? [],
   };
 

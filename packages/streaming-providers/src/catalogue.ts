@@ -6,10 +6,14 @@ export type ArtistEnrollmentTarget = {
   canonicalUrl: string;
 };
 
+export type DiscoveredArtwork<Slot extends "photo" | "banner" | "cover"> =
+  Readonly<Partial<Record<Slot, string>>>;
+
 export type DiscoveredRecording = {
   externalId: string;
   title: string;
   isrc: string | null;
+  artwork?: DiscoveredArtwork<"cover">;
 };
 
 export type DiscoveredRelease = {
@@ -17,11 +21,13 @@ export type DiscoveredRelease = {
   title: string;
   kind: "ALBUM" | "EP" | "SINGLE";
   releaseDate: string | null;
+  artwork?: DiscoveredArtwork<"cover">;
   tracks: DiscoveredRecording[];
 };
 
 export type DiscoveredArtistCatalogue = {
   displayName: string;
+  artwork?: DiscoveredArtwork<"photo" | "banner">;
   releases: DiscoveredRelease[];
   tracks: DiscoveredRecording[];
 };
@@ -112,4 +118,27 @@ export function releaseDate(input: unknown): string | null {
     date.toISOString().slice(0, 10) === input
     ? input
     : null;
+}
+
+/** Accept only HTTPS references to documented public image hosts. No transport is used. */
+export function publicArtworkReference(
+  value: unknown,
+  origin: string,
+): string | undefined {
+  if (typeof value !== "string" || value.length > 1024) return;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === "https:" &&
+      url.origin === origin &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname !== "/"
+    )
+      return url.href;
+  } catch {
+    return;
+  }
 }

@@ -68,11 +68,18 @@ function configureRequestPolicy(
         if (now - value.started >= 60_000) limits.delete(key);
       lastSweep = now;
     }
-    const category = route.startsWith("/api/auth/")
-      ? "auth"
-      : read
-        ? "read"
-        : "write";
+    const publicArtwork =
+      read &&
+      /^\/api\/v1\/artwork\/[a-f0-9-]{36}\/(?:320|640|1280)\/(?:webp|avif)$/.test(
+        route,
+      );
+    const category = publicArtwork
+      ? "artwork"
+      : route.startsWith("/api/auth/")
+        ? "auth"
+        : read
+          ? "read"
+          : "write";
     const key = `${category}:${request.ip}`;
     let slot = limits.get(key);
     if (!slot || now - slot.started >= 60_000) {
@@ -80,7 +87,7 @@ function configureRequestPolicy(
       slot = { started: now, used: 0 };
       limits.set(key, slot);
     }
-    const cap = category === "read" ? 300 : category === "auth" ? 90 : 120;
+    const cap = { read: 300, auth: 90, write: 120, artwork: 2400 }[category];
     if (++slot.used > cap) {
       reply.header(
         "Retry-After",

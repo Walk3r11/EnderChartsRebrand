@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { ArtworkPanel } from "../../_components/artwork";
 import {
   ArchiveControl,
-  ArtworkField,
   CatalogueBrowser,
   CatalogueStatus,
   CreditPicker,
@@ -348,7 +348,6 @@ function ReleaseDetails({
           : {}),
         title: value(form, "title"),
         releaseDate: releaseDate || null,
-        artworkRef: value(form, "artworkRef") || null,
         spotifyUrl: value(form, "spotifyUrl") || null,
         soundcloudUrl: value(form, "soundcloudUrl") || null,
         artistIds: credits.map(({ id }) => id),
@@ -368,6 +367,7 @@ function ReleaseDetails({
             { id: "release-info", label: "Release details" },
             { id: "release-credits", label: "Artist credits" },
             { id: "release-tracklist", label: "Tracklist" },
+            ...(record ? [{ id: "release-artwork", label: "Artwork" }] : []),
           ]}
         />
       )}
@@ -479,7 +479,7 @@ function ReleaseDetails({
               <CreditPicker credits={credits} onChange={setCredits} />
             </div>
             <fieldset className="ops-fieldset">
-              <legend>Artwork and platform links</legend>
+              <legend>Platform links</legend>
               <div className="ops-form-row">
                 <Field label="Spotify release URL">
                   <input
@@ -498,7 +498,6 @@ function ReleaseDetails({
                   />
                 </Field>
               </div>
-              <ArtworkField value={record?.artworkRef} />
             </fieldset>
             <div id="release-tracklist" className="catalogue-form-section">
               <ReleaseTracklist
@@ -589,6 +588,11 @@ function ReleaseDetails({
           )
         )}
       </Panel>
+      {record && (
+        <div id="release-artwork" className="catalogue-section">
+          <ArtworkPanel kind="release" id={record.id} writable={editable} />
+        </div>
+      )}
     </>
   );
 }
