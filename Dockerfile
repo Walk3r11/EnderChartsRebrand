@@ -1,5 +1,6 @@
 FROM node:24.22.3-bookworm-slim AS node-base
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates openssl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -20,6 +21,9 @@ FROM build AS worker-package
 RUN pnpm --filter @endercharts/worker --prod deploy --legacy /out/worker
 
 FROM workspace AS migrate
+COPY --from=build --chown=node:node /app/packages/auth/dist ./packages/auth/dist
+COPY --from=build --chown=node:node /app/packages/config/dist ./packages/config/dist
+COPY --from=build --chown=node:node /app/packages/database/dist ./packages/database/dist
 USER node
 CMD ["pnpm", "db:deploy"]
 

@@ -67,12 +67,17 @@ export function requirePermission(
   permission: Permission,
 ): Principal {
   if (!principal) throw new UnauthorizedException();
-  if (
-    !principal.permissions.includes(permission) ||
-    (recent.has(permission) && !isRecentPrincipal(principal))
-  )
+  if (!principal.permissions.includes(permission))
     throw new ForbiddenException();
+  if (recent.has(permission)) requireRecent(principal);
   return principal;
+}
+
+export function requireRecent(principal: Principal): void {
+  if (!isRecentPrincipal(principal)) {
+    if (principal.staffProof) throw new ForbiddenException("step_up_required");
+    throw new ForbiddenException();
+  }
 }
 
 export function requestHeaders(input: FastifyRequest["headers"]): Headers {
@@ -106,7 +111,10 @@ export function createApiContext(
     recheck(principal, permission) {
       return async (tx) => {
         requirePermission(
-          await principalForSession(tx, principal.id, principal.sessionId),
+          await principalForSession(tx, principal.id, principal.sessionId, {
+            required: options.identity.staffMfa === true,
+            proof: principal.staffProof,
+          }),
           permission,
         );
       };

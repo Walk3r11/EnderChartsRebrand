@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { APIError, betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
@@ -7,10 +8,22 @@ import { verifyPassword } from "better-auth/crypto";
 import type { DatabaseClient } from "@endercharts/database";
 import {
   isRole,
+  isRecentPrincipal,
   permissionsFor,
   recentAuthenticationMs,
   type Principal,
 } from "./permissions.js";
+import {
+  consumeStaffFactor,
+  createAuthThrottle,
+  proofDigest,
+  proofMatches,
+  readStaffProof,
+  staffChallengeMs,
+  staffProofCookie,
+  staffRoles,
+  staffSession,
+} from "./staff-factor.js";
 
 export type IdentityMail = {
   type: "verify-email" | "reset-password";
@@ -23,11 +36,13 @@ export type IdentityOptions = {
   origin: string;
   secret: string;
   secure: boolean;
+  staffMfa?: boolean;
   sendMail: (mail: IdentityMail) => Promise<void>;
   clientIpHeader?: "x-endercharts-client-ip";
 };
 
 export interface Identity {
+  readonly staffMfa?: boolean;
   handler(request: Request): Promise<Response>;
   principal(headers: Headers): Promise<Principal | null>;
 }
@@ -42,6 +57,8 @@ const publicAuthRoute = new Map([
   ["/api/auth/reset-password", "POST"],
   ["/api/auth/revoke-sessions", "POST"],
   ["/api/auth/revoke-other-sessions", "POST"],
+  ["/api/auth/staff/status", "GET"],
+  ["/api/auth/staff/verify", "POST"],
 ]);
 
 const recoveryRequests = new Set([
@@ -119,6 +136,7 @@ export async function principalForSession(
   database: Pick<DatabaseClient, "session">,
   userId: string,
   sessionId: string,
+  staff?: { required: boolean; proof?: string | undefined },
 ): Promise<Principal | null> {
   const session = await database.session.findFirst({
     where: {
@@ -130,6 +148,8 @@ export async function principalForSession(
     select: {
       id: true,
       createdAt: true,
+      staffVerifiedAt: true,
+      staffProofDigest: true,
       user: {
         select: {
           id: true,
@@ -137,6 +157,7 @@ export async function principalForSession(
           name: true,
           roles: { select: { role: true }, orderBy: { role: "asc" } },
           permissions: { select: { permission: true } },
+          staffFactor: { select: { userId: true } },
         },
       },
     },
@@ -149,12 +170,24 @@ export async function principalForSession(
       ...user.roles.map(({ role }) => role).filter(isRole),
     ]),
   ];
+  const requireFactor =
+    staff?.required && roles.some((role) => staffRoles.includes(role));
+  if (
+    requireFactor &&
+    (!user.staffFactor ||
+      !session.staffVerifiedAt ||
+      !proofMatches(staff.proof, session.staffProofDigest))
+  )
+    return null;
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     sessionId: session.id,
-    authenticatedAt: session.createdAt,
+    authenticatedAt: requireFactor
+      ? session.staffVerifiedAt!
+      : session.createdAt,
+    ...(requireFactor ? { staffProof: staff.proof! } : {}),
     roles,
     permissions: permissionsFor(
       roles,
@@ -166,6 +199,8 @@ export async function principalForSession(
 export function createIdentity(options: IdentityOptions): Identity {
   const origin = requestOrigin(options);
   const { database, secret, secure } = options;
+  const staffMfa = options.staffMfa ?? false;
+  const throttle = createAuthThrottle(database, secret);
   const ipHeader = options.clientIpHeader ?? "x-endercharts-client-ip";
   const credentialOperation = new AsyncLocalStorage<CredentialOperation>();
   const createAdapter = prismaAdapter(database, {
@@ -275,8 +310,11 @@ export function createIdentity(options: IdentityOptions): Identity {
       autoSignIn: false,
       resetPasswordTokenExpiresIn: 900,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, url }) =>
-        send("reset-password", user.email, url),
+      sendResetPassword: ({ user, token }) => {
+        const reset = new URL("/admin/reset-password", origin);
+        reset.hash = new URLSearchParams({ token }).toString();
+        return send("reset-password", user.email, reset.href);
+      },
     },
     emailVerification: {
       sendOnSignIn: false,
@@ -305,13 +343,147 @@ export function createIdentity(options: IdentityOptions): Identity {
     },
   });
 
-  async function principal(headers: Headers): Promise<Principal | null> {
-    const result = await auth.api.getSession({
+  function cookieSession(headers: Headers) {
+    return auth.api.getSession({
       headers,
       query: { disableCookieCache: true, disableRefresh: true },
     });
+  }
+
+  function resolvePrincipal(headers: Headers, id: string, sessionId: string) {
+    return principalForSession(database, id, sessionId, {
+      required: staffMfa,
+      proof: readStaffProof(headers, secure),
+    });
+  }
+
+  async function principal(headers: Headers): Promise<Principal | null> {
+    const result = await cookieSession(headers);
     if (!result) return null;
-    return principalForSession(database, result.user.id, result.session.id);
+    return resolvePrincipal(headers, result.user.id, result.session.id);
+  }
+
+  function rateLimited(seconds: number) {
+    return error(
+      429,
+      "rate_limited",
+      "Too many authentication requests.",
+      new Response(null, { headers: { "Retry-After": String(seconds) } }),
+    );
+  }
+
+  async function staffRoute(
+    request: Request,
+    headers: Headers,
+    status: boolean,
+  ) {
+    const base = await cookieSession(headers);
+    if (!base)
+      return error(401, "authentication_required", "Sign in to continue.");
+    const { id: userId } = base.user;
+    const { id: sessionId } = base.session;
+    const session = staffMfa
+      ? await staffSession(database, sessionId, userId)
+      : null;
+    if (status) {
+      const factor = session
+        ? await database.staffFactor.findUnique({
+            where: { userId },
+            select: { userId: true },
+          })
+        : null;
+      const current = await resolvePrincipal(headers, userId, sessionId);
+      if (!session && !current)
+        return error(401, "authentication_required", "Sign in to continue.");
+      return json(200, {
+        required: Boolean(session),
+        enrolled: Boolean(factor),
+        verified: Boolean(current),
+        recent: current ? isRecentPrincipal(current) : false,
+      });
+    }
+    if (!session)
+      return error(
+        403,
+        "factor_not_available",
+        "Two-step verification is unavailable.",
+      );
+    const body: unknown = await request.json().catch(() => null);
+    if (
+      !body ||
+      typeof body !== "object" ||
+      !("code" in body) ||
+      typeof body.code !== "string" ||
+      !/^(?:\d{6}|[A-Za-z0-9_-]{24})$/.test(body.code)
+    )
+      return error(
+        400,
+        "invalid_code",
+        "Enter an authenticator or recovery code.",
+      );
+    const ipDelay = await throttle(
+      "staff-factor-ip",
+      headers.get(ipHeader)!,
+      18,
+      60_000,
+    );
+    if (ipDelay) return rateLimited(ipDelay);
+    const accountDelay = await throttle(
+      "staff-factor-account",
+      userId,
+      5,
+      5 * 60_000,
+    );
+    if (accountDelay) return rateLimited(accountDelay);
+    const code = body.code;
+    const priorProof = readStaffProof(headers, secure);
+    const newProof = randomBytes(32).toString("base64url");
+    const verified = await withAccessFence(async (tx) => {
+      const active = await staffSession(tx, sessionId, userId);
+      const now = new Date();
+      if (
+        !active ||
+        (active.staffVerifiedAt
+          ? !proofMatches(priorProof, active.staffProofDigest)
+          : now.valueOf() - active.createdAt.valueOf() >= staffChallengeMs)
+      )
+        return false;
+      const method = await consumeStaffFactor(tx, {
+        secret,
+        userId,
+        code,
+        now,
+      });
+      if (!method) return false;
+      await tx.session.update({
+        where: { id: sessionId },
+        data: {
+          staffVerifiedAt: now,
+          staffProofDigest: proofDigest(newProof),
+        },
+      });
+      await tx.adminAuditEvent.create({
+        data: {
+          actorId: userId,
+          action:
+            method === "recovery"
+              ? "identity.staff_recovery_code_used"
+              : "identity.staff_verified",
+          entityType: "user",
+          entityId: userId,
+        },
+      });
+      return true;
+    });
+    if (!verified)
+      return error(
+        400,
+        "invalid_code",
+        "The verification could not be completed. Sign in again if your challenge expired.",
+      );
+    const response = json(200, { status: true });
+    response.headers.append("Set-Cookie", staffProofCookie(secure, newProof));
+    return response;
   }
 
   async function handler(request: Request): Promise<Response> {
@@ -368,6 +540,62 @@ export function createIdentity(options: IdentityOptions): Identity {
 
     try {
       const authRequest = new Request(request, { headers });
+      if (
+        pathname === "/api/auth/staff/status" ||
+        pathname === "/api/auth/staff/verify"
+      )
+        return await staffRoute(
+          authRequest,
+          headers,
+          pathname.endsWith("/status"),
+        );
+      if (
+        staffMfa &&
+        (pathname === "/api/auth/revoke-sessions" ||
+          pathname === "/api/auth/revoke-other-sessions") &&
+        !(await principal(headers))
+      ) {
+        return error(
+          401,
+          "authentication_required",
+          "Complete sign-in to manage sessions.",
+        );
+      }
+      if (
+        staffMfa &&
+        (pathname === "/api/auth/sign-in/email" ||
+          recoveryRequests.has(pathname))
+      ) {
+        const signin = pathname === "/api/auth/sign-in/email";
+        // Reserve an IP slot before accepting a caller-chosen identifier.
+        const ipSeconds = await throttle(
+          `${pathname}:ip`,
+          headers.get(ipHeader)!,
+          signin ? 8 : 5,
+          60_000,
+        );
+        if (ipSeconds) return rateLimited(ipSeconds);
+        const data: unknown = await authRequest
+          .clone()
+          .json()
+          .catch(() => null);
+        const address =
+          data &&
+          typeof data === "object" &&
+          "email" in data &&
+          typeof data.email === "string"
+            ? data.email.trim().toLowerCase()
+            : "";
+        if (address && address.length <= 254) {
+          const seconds = await throttle(
+            `${pathname}:account`,
+            address,
+            signin ? 12 : 5,
+            15 * 60_000,
+          );
+          if (seconds) return rateLimited(seconds);
+        }
+      }
       const operation: CredentialOperation | undefined =
         pathname === "/api/auth/sign-in/email"
           ? { action: "sign-in" }
@@ -420,7 +648,7 @@ export function createIdentity(options: IdentityOptions): Identity {
         const own =
           typeof data?.user?.id === "string" &&
           typeof data.session?.id === "string"
-            ? await principalForSession(database, data.user.id, data.session.id)
+            ? await resolvePrincipal(headers, data.user.id, data.session.id)
             : null;
         return json(
           200,
@@ -462,6 +690,14 @@ export function createIdentity(options: IdentityOptions): Identity {
             "Email or password is incorrect.",
           );
         }
+        const needsFactor =
+          staffMfa &&
+          Boolean(
+            await database.userRole.findFirst({
+              where: { userId: user.id, role: { in: staffRoles } },
+              select: { role: true },
+            }),
+          );
         return json(
           200,
           {
@@ -471,6 +707,7 @@ export function createIdentity(options: IdentityOptions): Identity {
               name: user.name,
               emailVerified: true,
             },
+            ...(needsFactor ? { staffMfaRequired: true } : {}),
           },
           response,
           true,
@@ -490,7 +727,10 @@ export function createIdentity(options: IdentityOptions): Identity {
           "The verification link could not be used.",
         );
       }
-      return json(200, { status: true }, response, true);
+      const result = json(200, { status: true }, response, true);
+      if (pathname === "/api/auth/sign-out" && staffMfa)
+        result.headers.append("Set-Cookie", staffProofCookie(secure, "", 0));
+      return result;
     } catch {
       if (recoveryRequests.has(pathname)) return json(200, { status: true });
       if (pathname === "/api/auth/sign-in/email") {
@@ -508,5 +748,5 @@ export function createIdentity(options: IdentityOptions): Identity {
     }
   }
 
-  return { handler, principal };
+  return { handler, principal, staffMfa };
 }

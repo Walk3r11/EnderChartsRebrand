@@ -1,0 +1,7 @@
+# Include only when an existing operator-approved relay is configured.
+services:
+  api:
+    networks: [smtp-egress]
+
+networks:
+  smtp-egress: {}

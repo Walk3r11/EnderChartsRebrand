@@ -76,6 +76,9 @@ export function startCollectionRuntime(config: {
   let lastDatabaseCheck = 0;
   let pending: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let sampledAt = 0;
+  let sampledQueue: Promise<Record<string, number> | null> | undefined;
+  let failedTicks = 0;
 
   const reportTransportError = () => log("error", "collection_transport_error");
   commands.on("error", reportTransportError);
@@ -96,6 +99,7 @@ export function startCollectionRuntime(config: {
   async function verifyRole() {
     const [state] = await db.$queryRaw<{ allowed: boolean }[]>`
       SELECT starts_with(current_database(), 'endercharts_fixture_') = ${config.fixture}
+        AND to_regclass('endercharts_restore_hold.pending') IS NULL
         AND current_setting('TimeZone') = 'UTC'
         AND has_table_privilege(current_user, 'public.collection_jobs', 'SELECT')
         AND has_column_privilege(current_user, 'public.collection_jobs', 'status', 'UPDATE')
@@ -152,7 +156,10 @@ export function startCollectionRuntime(config: {
   function poll() {
     if (control.signal.aborted) return;
     pending = tick()
-      .catch(() => log("error", "collection_tick_failed"))
+      .catch(() => {
+        failedTicks++;
+        log("error", "collection_tick_failed");
+      })
       .finally(() => {
         if (!control.signal.aborted) timer = setTimeout(poll, 1_000);
       });
@@ -165,6 +172,22 @@ export function startCollectionRuntime(config: {
       worker.isRunning() &&
       connection.status === "ready" &&
       commands.status === "ready",
+    async metrics() {
+      if (commands.status !== "ready") sampledQueue = undefined;
+      else if (!sampledQueue || Date.now() - sampledAt >= 30_000) {
+        sampledAt = Date.now();
+        sampledQueue = queue
+          .getJobCounts("wait", "active", "delayed")
+          .catch(() => null);
+      }
+      return {
+        lastDatabaseSuccessAgeMs: lastDatabaseCheck
+          ? Date.now() - lastDatabaseCheck
+          : null,
+        failedTicks,
+        queueCounts: (await sampledQueue) ?? null,
+      };
+    },
     async close() {
       control.abort();
       clearTimeout(timer);

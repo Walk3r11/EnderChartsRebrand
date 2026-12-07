@@ -25,6 +25,7 @@ export function createReadinessCheck(
 export function createHealthServer(
   isLive: () => boolean,
   isReady: () => Promise<boolean>,
+  metrics?: () => Promise<unknown>,
 ): Server {
   return createServer(
     { headersTimeout: 2_000, keepAliveTimeout: 2_000, requestTimeout: 2_000 },
@@ -37,6 +38,23 @@ export function createHealthServer(
       if (request.method === "GET" && request.url === "/health/ready") {
         void isReady().then(
           (ready) => reply(response, ready),
+          () => reply(response, false),
+        );
+        return;
+      }
+      if (
+        request.method === "GET" &&
+        request.url === "/health/metrics" &&
+        metrics
+      ) {
+        void metrics().then(
+          (value) => {
+            response.writeHead(200, {
+              "cache-control": "no-store",
+              "content-type": "application/json",
+            });
+            response.end(JSON.stringify(value));
+          },
           () => reply(response, false),
         );
         return;

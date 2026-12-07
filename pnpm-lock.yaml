@@ -6,6 +6,7 @@ settings:
 
 overrides:
   '@prisma/config>effect': 3.22.1
+  cross-spawn: 7.1.1
 
 importers:
 
@@ -80,6 +81,9 @@ importers:
       fastify:
         specifier: 5.12.8
         version: 5.12.8
+      nodemailer:
+        specifier: 10.6.2
+        version: 10.6.2
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -95,6 +99,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@endercharts/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@endercharts/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -159,6 +166,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@better-auth/utils':
+        specifier: 0.5.1
+        version: 0.5.1
       '@endercharts/database':
         specifier: workspace:*
         version: link:../database
@@ -2027,8 +2037,8 @@ packages:
     engines: {node: '>=12.0.0'}
     deprecated: v4 is no longer maintained, upgrade to v5
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.1:
+    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
 
   csstype@3.2.4:
@@ -2664,6 +2674,10 @@ packages:
   node-releases@2.0.65:
     resolution: {integrity: sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
+    engines: {node: '>=20.0.0'}
 
   obug@2.2.1:
     resolution: {integrity: sha512-XrsrhT5sybtKI6wakr2SPOlGZWWYbUXZ7a0jT8/QOeAPau+1X/bSegNe5YR75oJmEZQbKningirmGOEJCIk61Q==}
@@ -4862,7 +4876,7 @@ snapshots:
     dependencies:
       luxon: 3.7.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.1:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -5038,7 +5052,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.11
       ajv: 6.15.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
       debug: 4.4.3
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
@@ -5201,7 +5215,7 @@ snapshots:
 
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
       signal-exit: 4.1.0
 
   fsevents@2.3.3:
@@ -5491,6 +5505,8 @@ snapshots:
     optional: true
 
   node-releases@2.0.65: {}
+
+  nodemailer@10.6.2: {}
 
   obug@2.2.1: {}
 

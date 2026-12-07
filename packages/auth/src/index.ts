@@ -1,5 +1,6 @@
 export { createIdentity, principalForSession } from "./identity.js";
 export type { Identity, IdentityMail, IdentityOptions } from "./identity.js";
+export { provisionStaffFactor, staffRoles } from "./staff-factor.js";
 export {
   roles,
   explicitPermissions,
@@ -14,7 +15,7 @@ export type {
   Principal,
 } from "./permissions.js";
 export {
-  acceptLocalOperatorInvitation,
+  acceptOperatorInvitation,
   bootstrapSuperAdministrator,
   provisionLocalUser,
 } from "./provision.js";

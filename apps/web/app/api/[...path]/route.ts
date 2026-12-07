@@ -4,6 +4,12 @@ import { request as httpsRequest } from "node:https";
 import process from "node:process";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import {
+  ingressIpHeader,
+  ingressKeyHeader,
+  readIngressKey,
+  trustedIngressAddress,
+} from "@endercharts/config/ingress";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -274,6 +280,16 @@ async function forward(
   }
 
   const headers = copyHeaders(request.headers, requestHeaders);
+  const key = readIngressKey(process.env.AUTH_INGRESS_SHARED_SECRET);
+  const address = trustedIngressAddress(
+    key,
+    request.headers.get(ingressKeyHeader),
+    request.headers.get(ingressIpHeader),
+  );
+  if (key && address) {
+    headers.set(ingressIpHeader, address);
+    headers.set(ingressKeyHeader, key);
+  }
   if (artworkUpload && length !== null) headers.set("content-length", length);
   let response: IncomingMessage;
   try {

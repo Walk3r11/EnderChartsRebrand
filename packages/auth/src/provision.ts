@@ -174,14 +174,10 @@ export function provisionLocalUser(
   return provision(database, input, role, grants, false);
 }
 
-export async function acceptLocalOperatorInvitation(
+export async function acceptOperatorInvitation(
   database: DatabaseClient,
-  input: { tokenDigest: string; password: string },
+  input: { tokenDigest: string; password: string; fixtureOnly: boolean },
 ) {
-  const environment =
-    process.env.APP_ENV ??
-    (process.env.NODE_ENV === "test" ? "test" : undefined);
-  if (environment !== "local" && environment !== "test") return false;
   const candidate = await database.operatorInvitation.findUnique({
     where: { tokenDigest: input.tokenDigest },
     select: {
@@ -200,7 +196,7 @@ export async function acceptLocalOperatorInvitation(
     candidate.acceptedAt ||
     candidate.revokedAt ||
     candidate.expiresAt <= new Date() ||
-    !candidate.email.endsWith(".test") ||
+    (input.fixtureOnly && !candidate.email.endsWith(".test")) ||
     (candidate.role !== "moderator" && candidate.role !== "administrator")
   )
     return false;

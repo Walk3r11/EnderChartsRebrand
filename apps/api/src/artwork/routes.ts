@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
   UnsupportedMediaTypeException,
 } from "@nestjs/common";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -181,6 +182,10 @@ export function registerArtworkUpload(
   adapter: FastifyInstance,
   service: ArtworkService,
 ) {
+  let admitted: FastifyRequest | undefined;
+  function release(request: FastifyRequest) {
+    if (admitted === request) admitted = undefined;
+  }
   void adapter.register(async (scope) => {
     scope.setErrorHandler((error, _request, reply) => {
       const status =
@@ -209,7 +214,14 @@ export function registerArtworkUpload(
           await service.context.authorize(request, "catalog.write");
           if (request.headers["content-type"] !== uploadMime)
             throw new UnsupportedMediaTypeException();
+          if (request.raw.destroyed || admitted)
+            throw new ServiceUnavailableException();
+          // Reserve the buffer before Fastify reads the authenticated upload.
+          admitted = request;
         },
+        onRequestAbort: async (request) => release(request),
+        onTimeout: async (request) => release(request),
+        onResponse: async (request) => release(request),
       },
       async (request, reply) => {
         const { x, y, w, h, ...subject } = parse(cropQuery, request.query);

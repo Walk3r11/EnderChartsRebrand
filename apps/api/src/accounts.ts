@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Inject,
@@ -19,6 +20,7 @@ import {
   isRole,
   permissionsFor,
   roles,
+  staffRoles,
 } from "@endercharts/auth";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -31,6 +33,7 @@ import {
   page,
   pageQuery,
   parse,
+  requireRecent,
   type ApiContext,
 } from "./context.js";
 import { ApiJsonBody, ApiOffsetPage } from "./openapi.js";
@@ -42,6 +45,17 @@ const roleChanges = z.strictObject({
 });
 const ownership = z.strictObject({ owned: z.boolean() });
 const privacyRequest = z.strictObject({ type: z.enum(["export", "deletion"]) });
+const privacyDecision = z.strictObject({
+  decision: z.enum(["approve", "decline"]),
+});
+const sessionId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+const privacyRequestFields = {
+  id: true,
+  kind: true,
+  status: true,
+  requestedAt: true,
+  decidedAt: true,
+} as const;
 const userFields = {
   id: true,
   name: true,
@@ -84,6 +98,36 @@ export class AccountController {
     });
   }
 
+  @Get("sessions")
+  async sessions(@Req() req: FastifyRequest) {
+    const actor = await this.context.authorize(req, "account.self");
+    const sessions = await this.context.database.session.findMany({
+      where: { userId: actor.id, expiresAt: { gt: new Date() } },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: { id: true, createdAt: true, expiresAt: true },
+      take: 50,
+    });
+    return {
+      items: sessions.map((session) => ({
+        ...session,
+        current: session.id === actor.sessionId,
+      })),
+    };
+  }
+
+  @Delete("sessions/:id")
+  async revokeSession(@Req() req: FastifyRequest, @Param("id") key: string) {
+    return mutate(this.context, req, "account.self", async (tx, actor) => {
+      const session = parse(sessionId, key);
+      const changed = await tx.session.deleteMany({
+        where: { id: session, userId: actor.id },
+      });
+      if (changed.count)
+        await audit(tx, actor.id, "identity.session_revoked", "user", actor.id);
+      return { revoked: true };
+    });
+  }
+
   @Post("data-requests")
   @ApiJsonBody(privacyRequest)
   @ApiOperation({
@@ -91,14 +135,87 @@ export class AccountController {
   })
   async privacy(@Req() req: FastifyRequest, @Body() body: unknown) {
     return mutate(this.context, req, "account.self", async (tx, actor) => {
+      requireRecent(actor);
       const { type } = parse(privacyRequest, body);
-      const action = `privacy.request.${type}`;
-      const pending = await tx.adminAuditEvent.findFirst({
-        where: { action, actorId: actor.id },
-        select: { id: true },
+      const pending = await tx.accountDataRequest.findFirst({
+        where: { userId: actor.id, kind: type, status: "pending" },
+        select: privacyRequestFields,
       });
-      if (!pending) await audit(tx, actor.id, action, "user", actor.id);
+      if (pending) return { status: "recorded", type };
+      const record = await tx.accountDataRequest.create({
+        data: { userId: actor.id, kind: type, status: "pending" },
+        select: privacyRequestFields,
+      });
+      await audit(tx, actor.id, `privacy.request.${type}`, "user", actor.id, {
+        requestId: record.id,
+      });
       return { status: "recorded", type };
+    });
+  }
+
+  @Get("data-requests")
+  async privacyRequests(@Req() req: FastifyRequest) {
+    const actor = await this.context.authorize(req, "account.self");
+    return {
+      items: await this.context.database.accountDataRequest.findMany({
+        where: { userId: actor.id },
+        select: privacyRequestFields,
+        orderBy: [{ requestedAt: "desc" }, { id: "asc" }],
+        take: 50,
+      }),
+    };
+  }
+
+  @Get("data-requests/:id/export")
+  async privacyExport(@Req() req: FastifyRequest, @Param("id") key: string) {
+    return mutate(this.context, req, "account.self", async (tx, actor) => {
+      requireRecent(actor);
+      const request = found(
+        await tx.accountDataRequest.findFirst({
+          where: {
+            id: parse(id, key),
+            userId: actor.id,
+            kind: "export",
+            status: "approved",
+            decidedAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) },
+          },
+          select: { id: true },
+        }),
+      );
+      const account = found(
+        await tx.user.findUnique({
+          where: { id: actor.id },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+            ownerships: {
+              select: { artistId: true, grantedAt: true },
+              orderBy: { artistId: "asc" },
+            },
+            accounts: {
+              select: { providerId: true, createdAt: true },
+              orderBy: { providerId: "asc" },
+            },
+          },
+        }),
+      );
+      await audit(
+        tx,
+        actor.id,
+        "privacy.export_accessed",
+        "account_data_request",
+        request.id,
+      );
+      return {
+        generatedAt: new Date(),
+        account,
+        roles: actor.roles,
+        permissions: actor.permissions,
+      };
     });
   }
 }
@@ -130,6 +247,62 @@ export class UserAdminController {
       limit,
       offset,
     );
+  }
+
+  @Get("data-requests")
+  async privacyQueue(@Req() req: FastifyRequest, @Query() query: unknown) {
+    await this.context.authorize(req, "users.read");
+    const { limit = 20, offset = 0 } = parse(pageQuery, query);
+    const items = await this.context.database.accountDataRequest.findMany({
+      where: { status: "pending" },
+      select: {
+        ...privacyRequestFields,
+        user: { select: { id: true, email: true, name: true } },
+      },
+      orderBy: [{ requestedAt: "asc" }, { id: "asc" }],
+      skip: offset,
+      take: limit + 1,
+    });
+    return page(items, limit, offset);
+  }
+
+  @Post("data-requests/:id/decision")
+  @ApiJsonBody(privacyDecision)
+  async decidePrivacy(
+    @Req() req: FastifyRequest,
+    @Param("id") key: string,
+    @Body() body: unknown,
+  ) {
+    return mutate(this.context, req, "users.manage", async (tx, actor) => {
+      const request = found(
+        await tx.accountDataRequest.findFirst({
+          where: { id: parse(id, key), status: "pending" },
+          select: { id: true, kind: true, userId: true },
+        }),
+      );
+      if (request.userId === actor.id) throw new ForbiddenException();
+      const { decision } = parse(privacyDecision, body);
+      if (request.kind === "deletion" && decision === "approve") {
+        const [result] = await tx.$queryRaw<{ completed: boolean }[]>`
+          SELECT public.complete_account_erasure(${request.id}::uuid, ${actor.id}) AS completed
+        `;
+        if (!result?.completed) throw new ConflictException();
+        return { status: "completed" };
+      }
+      const status = decision === "approve" ? "approved" : "declined";
+      await tx.accountDataRequest.update({
+        where: { id: request.id },
+        data: { status, decidedAt: new Date(), decidedBy: actor.id },
+      });
+      await audit(
+        tx,
+        actor.id,
+        `privacy.request.${status}`,
+        "account_data_request",
+        request.id,
+      );
+      return { status };
+    });
   }
 
   @Patch(":id")
@@ -203,9 +376,7 @@ export class UserAdminController {
         }),
       );
       if (
-        assigned.some(
-          (role) => role === "super_administrator" || role === "administrator",
-        ) &&
+        assigned.some((role) => staffRoles.includes(role)) &&
         (!user.emailVerified || user.disabledAt)
       )
         throw new ConflictException(

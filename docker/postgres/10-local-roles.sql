@@ -7,6 +7,7 @@ CREATE ROLE endercharts_app LOGIN PASSWORD :'app_password';
 REVOKE CONNECT, TEMPORARY ON DATABASE endercharts FROM PUBLIC;
 GRANT CONNECT ON DATABASE endercharts TO endercharts_migrator, endercharts_app;
 CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ALTER SCHEMA public OWNER TO endercharts_migrator;
 GRANT USAGE ON SCHEMA public TO endercharts_app;

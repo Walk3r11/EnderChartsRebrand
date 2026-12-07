@@ -72,6 +72,7 @@ export function AcceptInvitation() {
 
   return (
     <form
+      method="post"
       className="ops-form"
       aria-busy={pending}
       onSubmit={(event) => void accept(event)}

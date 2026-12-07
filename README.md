@@ -97,7 +97,7 @@ Send a JSON sign-in request to `http://127.0.0.1:3000/api/auth/sign-in/email` wi
 For an existing native PostgreSQL and Redis setup, keep its current credentials and databases. From the canonical checkout, apply migrations and start the applications.
 
 ```sh
-cd ~/Desktop/EnderCharts
+cd ~/Desktop/EnderChartsRebrand
 pnpm install --frozen-lockfile
 pnpm db:deploy
 pnpm dev
@@ -128,6 +128,14 @@ unset operator_password
 ```
 
 The administration overview links to Catalogue, Streaming data, Charts & review and Access. Each section has its own related pages. For a new roster, register a tracking day in Charts, register a release and its tracks, associate recordings with an effective date, and select a baseline. Download the observation CSV template for adjacent days. Confirm the dry-run, generate each chart, review its exact edition ID and approve it. Published editions are available from the existing chart API. An authorized operator can then replace a selected observation with an audited decision and review the affected chart revisions before approving the correction. The seeded January 16 example shows how incomplete coverage blocks publication. [API contract](docs/API.md#phase-5-administration)
+
+## Production readiness and Phase 9 verification
+
+Staff sign-in in staging and production requires an operator-provisioned second factor. Privileged commands require a recent factor check. An isolated local preview can opt in with `AUTH_STAFF_MFA=1`. The administration Access section includes account security and session revocation. An approved SMTP relay is optional for the local build and required for email-dependent production workflows. Public registration remains disabled.
+
+The self-hosted Compose configuration keeps PostgreSQL, Redis, BullMQ and artwork on one server without a managed service requirement. Keep the API and worker diagnostics private. Verify a backup and reconcile changes from the authoritative source while the restore network remains isolated before releasing the recovery hold. All three performance scenarios are fictional and use dedicated loopback databases. [Readiness dashboard and thresholds](docs/phase9/operations.md) · [Benchmark commands and findings](docs/phase9/performance.md) · [Disaster recovery](docs/phase9/recovery.md).
+
+For a dedicated MFA preview, create the small benchmark fixture and use its separate private environment file, loopback origin and ports 3120–3122. Provision a verified fictional operator and seed artwork before enabling the fixture MFA switch. Run the staff-factor CLI with an owner-only output path, enroll the authenticator, then start with `AUTH_STAFF_MFA=1 node --env-file=.endercharts/phase9-small/preview.env scripts/admin-preview.mjs`. Open [the public preview](http://127.0.0.1:3120/) or [operator sign-in](http://127.0.0.1:3120/admin/login). [Staff provisioning](docs/phase9/authentication.md) · [Browser verification](docs/phase9/accessibility.md).
 
 ## Public publication and native macOS preview
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import type { AdminUser } from "./client";
 import { SignOut } from "./sign-out";
+import { StepUpDialog } from "./staff-code";
 import { AdminProvider } from "./ui";
 
 type Destination = { href: string; label: string; permission?: string };
@@ -86,6 +87,7 @@ function Account({ user }: { user: AdminUser }) {
           <strong>{user.name}</strong>
           <span>{staffRole?.replaceAll("_", " ")}</span>
         </p>
+        <Link href="/admin/security">Account security</Link>
         <Link href="/">Public site</Link>
         <SignOut />
       </div>
@@ -191,6 +193,9 @@ export function AdminShell({
             </nav>
             <div className="ops-mobile-account">
               <span>{user.name}</span>
+              <Link href="/admin/security" onClick={() => setOpenPath(null)}>
+                Account security
+              </Link>
               <Link href="/">Public site</Link>
               <SignOut />
             </div>
@@ -213,6 +218,7 @@ export function AdminShell({
             </nav>
           </div>
         )}
+        <StepUpDialog />
         <main className="ops-main ops-frame" id="admin-main" tabIndex={-1}>
           {children}
         </main>

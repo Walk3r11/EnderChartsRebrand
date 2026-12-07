@@ -18,6 +18,7 @@
     "test": "vitest run --dir test"
   },
   "dependencies": {
+    "@better-auth/utils": "0.5.1",
     "@endercharts/database": "workspace:*",
     "better-auth": "1.7.28"
   }

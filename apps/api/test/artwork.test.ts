@@ -9,9 +9,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Fastify from "fastify";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { optimizeArtwork } from "../src/artwork/image.js";
+import { registerArtworkUpload } from "../src/artwork/routes.js";
+import type { ArtworkService } from "../src/artwork/service.js";
 import {
   artworkSettings,
   LocalArtworkStorage,
@@ -26,6 +29,48 @@ async function raster(width: number, height: number) {
 }
 
 describe("artwork processing", () => {
+  it("reserves one incoming upload slot and releases it when processing completes", async () => {
+    const server = Fastify();
+    let markStarted!: () => void;
+    let allowFinish!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const finished = new Promise<void>((resolve) => {
+      allowFinish = resolve;
+    });
+    const service = {
+      context: { authorize: async () => undefined },
+      settings: { uploadLimit: 128 * 1024 },
+      async upload() {
+        markStarted();
+        await finished;
+        return { status: "staged" };
+      },
+    } as unknown as ArtworkService;
+    registerArtworkUpload(server, service);
+    await server.ready();
+    const request = {
+      method: "POST" as const,
+      url:
+        "/api/v1/admin/artwork/uploads?kind=artist&slot=photo&id=" +
+        randomUUID(),
+      headers: { "content-type": "application/octet-stream" },
+      payload: await raster(96, 96),
+    };
+    try {
+      const initial = server.inject(request);
+      await started;
+      expect((await server.inject(request)).statusCode).toBe(503);
+      allowFinish();
+      expect((await initial).statusCode).toBe(201);
+      expect((await server.inject(request)).statusCode).toBe(201);
+    } finally {
+      allowFinish();
+      await server.close();
+    }
+  });
+
   it("orients and crops the upload, then strips metadata from six responsive variants", async () => {
     const original = await sharp({
       create: { width: 960, height: 1440, channels: 3, background },

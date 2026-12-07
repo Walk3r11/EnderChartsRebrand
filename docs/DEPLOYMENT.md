@@ -26,7 +26,11 @@ docker compose --profile app config --quiet
 docker compose --profile app up --build --wait
 ```
 
-The overlay removes host bindings for PostgreSQL, Redis, API and worker. It enables server-verified TLS for PostgreSQL and Redis, secure authentication cookies and a loopback web listener. Point a same-host HTTPS reverse proxy at the web listener and keep the configured origin intact. Apply an ingress body ceiling matching the artwork upload limit and reserve a bounded connection and processing budget. The default `app` profile runs the BullMQ health processor. Phase 7 collection settings, source rights and rollout approvals still apply. Production access, mail delivery, backup ownership and operational monitoring are launch checks.
+The overlay removes host bindings for PostgreSQL, Redis, API and worker. It enables server-verified TLS, namespaced Redis worker and health ACLs, secure cookies, a loopback web listener and service restarts. Point a same-host HTTPS reverse proxy at the web listener and keep the configured origin intact. Use the documented ingress snippet and a separate proxy attribution secret. Apply an ingress body ceiling matching the artwork upload limit. The default `app` profile runs the BullMQ health processor. Phase 7 collection settings, source rights and rollout approvals still apply. [Ingress and service boundaries](phase9/recovery.md#ingress-and-local-service-isolation).
+
+Before exposing the HTTPS listener, verify that two clients receive independent IP quota buckets and that HSTS appears on the first HTML response. Keeping managed attribution disabled is suitable for internal smoke and recovery. Public traffic through one unconfigured ingress shares its direct-peer bucket.
+
+Build the Node, PostgreSQL and Redis images on the existing supported distribution branches with current Debian package patches. Capture tested image digests, use the same digests for a release and test them on both supported architectures. Periodically rebuild with refreshed security packages and reassess the evidence before deployment.
 
 ## Release and service recovery
 
@@ -43,15 +47,17 @@ pnpm artwork:backup backup /private/backups/endercharts-2026-11-30
 pnpm artwork:backup verify /private/backups/endercharts-2026-11-30
 ```
 
-Restore only into a new Compose project named `endercharts-restore-<label>` with fresh database and media volumes. Configure independent secrets and free ports or use the self-hosted overlay, then start PostgreSQL and Redis only. Provision corresponding database role names before restoring when custom source roles exist. Role passwords and external secrets stay outside the database dump.
+Restore into a new Compose project named `endercharts-restore-<label>` with fresh volumes and the restore overlay as the final Compose file. Configure independent secrets and start PostgreSQL and Redis only. Provision corresponding role names for custom source roles. Role passwords and external secrets stay outside the database dump.
 
 ```sh
 export COMPOSE_PROJECT_NAME=endercharts-restore-drill
+export COMPOSE_FILE=compose.yaml:compose.self-hosted.yaml:compose.restore.yaml
 docker compose --profile app up --wait postgres redis
 pnpm artwork:backup restore /private/backups/endercharts-2026-11-30
+pnpm artwork:backup status
 ```
 
-Verify restricted database grants, publication and access history, and served variant hashes in isolation. Apply any rights revocations and removals recorded after the backup before promoting the restore. Keep backups encrypted on storage independent of the server. Choose retention consistent with the permissions on the data. Periodically recover from a separate local or offline copy. [PostgreSQL logical backups](https://www.postgresql.org/docs/17/backup-dump.html)
+Verify restricted database grants, publication and access history, and variant hashes in isolation. Complete the signed reconciliation and release steps in the Phase 9 recovery runbook. Leave a failed or incomplete reconciliation under hold. Keep backups encrypted on storage independent of the server. Choose retention consistent with the permissions on the data. [Recovery runbook](phase9/recovery.md) · [PostgreSQL logical backups](https://www.postgresql.org/docs/17/backup-dump.html).
 
 ## Phase 7 operation and recovery
 

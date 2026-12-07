@@ -15,6 +15,18 @@ type PublishedStatus = "finalized" | "corrected";
 const publishedHead = Prisma.sql`
   pub.status IN ('finalized', 'corrected')
   AND NOT EXISTS (
+    SELECT 1
+    FROM collection_source_revocations revoked
+    JOIN stream_snapshots snapshot ON snapshot.authorization_id = revoked.authorization_id
+    JOIN snapshot_decisions decision ON decision.observation_id = snapshot.id
+    JOIN snapshot_slots slot ON slot.id = snapshot.slot_id
+    JOIN tracking_boundaries evidence ON evidence.id = slot.boundary_id
+    JOIN tracking_periods period ON period.id = head.period_id
+    JOIN tracking_boundaries closing ON closing.id = period.closing_boundary_id
+    WHERE evidence.calendar_id = period.calendar_id
+      AND evidence.cutoff_at <= closing.cutoff_at
+  )
+  AND NOT EXISTS (
     SELECT 1 FROM chart_entries entry
     LEFT JOIN tracks track ON track.id = entry.track_id
     LEFT JOIN release_families family ON family.id = entry.release_family_id

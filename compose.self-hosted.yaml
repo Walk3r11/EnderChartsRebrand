@@ -1,5 +1,7 @@
 services:
   postgres:
+    restart: unless-stopped
+    networks: [database, collection-database]
     ports: !reset []
     volumes:
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/postgres.key:/config/endercharts-tls/postgres.key:ro
@@ -14,32 +16,29 @@ services:
         exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/run/endercharts-tls/postgres.crt -c ssl_key_file=/run/endercharts-tls/postgres.key
 
   redis:
+    restart: unless-stopped
     user: "0"
+    networks: [queue]
     ports: !reset []
+    environment:
+      QUEUE_PREFIX: ${QUEUE_PREFIX:?Set an isolated queue prefix}
+      REDIS_HEALTH_PASSWORD: ${REDIS_HEALTH_PASSWORD:-}
+    tmpfs:
+      - /run/endercharts-tls:mode=0700
     volumes:
+      - ./docker/redis/self-hosted.sh:/config/endercharts-redis.sh:ro
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/redis.key:/config/endercharts-tls/redis.key:ro
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/redis.crt:/config/endercharts-tls/redis.crt:ro
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/config/endercharts-tls/ca.crt:ro
-    entrypoint:
-      - sh
-      - -ec
-      - |
-        case "$$REDIS_PASSWORD" in ''|*[!0-9a-f]*) exit 1 ;; esac
-        test "$${#REDIS_PASSWORD}" -ge 32
-        install -d -m 0700 -o redis -g redis /run/endercharts-tls
-        install -m 0600 -o redis -g redis /config/endercharts-tls/redis.key /run/endercharts-tls/redis.key
-        install -m 0644 -o redis -g redis /config/endercharts-tls/redis.crt /run/endercharts-tls/redis.crt
-        umask 077
-        printf 'port 0\ntls-port 6379\ntls-cert-file /run/endercharts-tls/redis.crt\ntls-key-file /run/endercharts-tls/redis.key\ntls-auth-clients no\nappendonly yes\nmaxmemory-policy noeviction\nrequirepass %s\n' "$$REDIS_PASSWORD" > /run/endercharts-tls/redis.conf
-        chown redis:redis /run/endercharts-tls/redis.conf
-        exec docker-entrypoint.sh redis-server /run/endercharts-tls/redis.conf
+    entrypoint: [sh, /config/endercharts-redis.sh]
     command: []
     healthcheck:
       test:
         - CMD-SHELL
-        - 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --tls --cacert /config/endercharts-tls/ca.crt -h redis ping | grep -qx PONG'
+        - 'REDISCLI_AUTH="$$(cat /run/endercharts-tls/health-password)" redis-cli --user endercharts-health --tls --cacert /config/endercharts-tls/ca.crt -h redis ping | grep -qx PONG'
 
   migrate:
+    networks: [database]
     environment:
       APP_ENV: production
       DIRECT_DATABASE_URL: postgresql://endercharts_migrator:${POSTGRES_MIGRATOR_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts?sslmode=verify-full&sslrootcert=/run/endercharts-ca.crt
@@ -47,24 +46,50 @@ services:
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro
 
   web:
+    restart: unless-stopped
+    networks: [ingress, application]
     environment:
       APP_ENV: production
       AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      AUTH_INGRESS_SHARED_SECRET: ${AUTH_INGRESS_SHARED_SECRET:-}
 
   api:
+    restart: unless-stopped
+    networks: [application, database]
     ports: !reset []
     environment:
       APP_ENV: production
       AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      AUTH_INGRESS_SHARED_SECRET: ${AUTH_INGRESS_SHARED_SECRET:-}
+      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:-}
+      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-}
+      AUTH_SMTP_SECURITY: ${AUTH_SMTP_SECURITY:-}
+      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:-}
+      AUTH_SMTP_USER: ${AUTH_SMTP_USER:-}
+      AUTH_SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
       DATABASE_URL: postgresql://endercharts_app:${POSTGRES_APP_PASSWORD:?Run pnpm setup:local}@postgres:5432/endercharts?sslmode=verify-full&sslrootcert=/run/endercharts-ca.crt
     volumes:
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro
 
   worker:
+    restart: unless-stopped
+    networks: [collection-database, queue]
     ports: !reset []
     environment:
       APP_ENV: production
-      QUEUE_REDIS_URL: rediss://:${REDIS_PASSWORD:?Run pnpm setup:local}@redis:6379
+      QUEUE_PREFIX: ${QUEUE_PREFIX:?Set an isolated queue prefix}
+      QUEUE_REDIS_URL: rediss://endercharts-worker:${REDIS_PASSWORD:?Run pnpm setup:local}@redis:6379
       NODE_EXTRA_CA_CERTS: /run/endercharts-ca.crt
     volumes:
       - ${ENDERCHARTS_TLS_DIR:-./.tls}/ca.crt:/run/endercharts-ca.crt:ro
+
+networks:
+  ingress: {}
+  application:
+    internal: true
+  database:
+    internal: true
+  collection-database:
+    internal: true
+  queue:
+    internal: true

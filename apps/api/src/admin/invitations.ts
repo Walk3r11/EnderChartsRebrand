@@ -11,7 +11,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
-import { acceptLocalOperatorInvitation } from "@endercharts/auth";
+import { acceptOperatorInvitation } from "@endercharts/auth";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
@@ -27,8 +27,7 @@ const issue = z.strictObject({
   email: z
     .email()
     .max(254)
-    .transform((value) => value.toLowerCase())
-    .refine((value) => value.endsWith(".test")),
+    .transform((value) => value.toLowerCase()),
   name: z.string().trim().min(1).max(120),
   role: z.enum(["moderator", "administrator"]),
 });
@@ -50,7 +49,7 @@ export class OperatorInvitationsController {
   async list(@Req() request: FastifyRequest) {
     await this.context.authorize(request, "users.read");
     return {
-      enabled: !this.context.secure && !!this.context.operatorMail,
+      enabled: Boolean(this.context.operatorMail),
       items: await this.context.database.operatorInvitation.findMany({
         select: {
           id: true,
@@ -73,8 +72,10 @@ export class OperatorInvitationsController {
   async create(@Req() request: FastifyRequest, @Body() body: unknown) {
     await this.context.authorize(request, "users.manage");
     const send = this.context.operatorMail;
-    if (this.context.secure || !send) throw new ServiceUnavailableException();
+    if (!send) throw new ServiceUnavailableException();
     const input = parse(issue, body);
+    if (!this.context.secure && !input.email.endsWith(".test"))
+      throw new NotFoundException();
     const token = randomBytes(32).toString("base64url");
     const invitation = await mutate(
       this.context,
@@ -141,16 +142,13 @@ export class AcceptInvitationController {
   @Post("accept")
   @ApiJsonBody(accept)
   async create(@Body() body: unknown) {
-    if (this.context.secure || !this.context.operatorMail)
-      throw new NotFoundException();
+    if (!this.context.operatorMail) throw new NotFoundException();
     const { token, password } = parse(accept, body);
-    const accepted = await acceptLocalOperatorInvitation(
-      this.context.database,
-      {
-        tokenDigest: digest(token),
-        password,
-      },
-    );
+    const accepted = await acceptOperatorInvitation(this.context.database, {
+      tokenDigest: digest(token),
+      password,
+      fixtureOnly: !this.context.secure,
+    });
     if (!accepted) throw new NotFoundException();
     return { status: "accepted" };
   }

@@ -137,3 +137,9 @@ Provider tests use fixture responses for artist.tools and injected transports fo
 - Run `node --env-file=<private-fixture-env> --test apps/api/integration/artwork.integration.mjs` with owner and restricted API URLs in `ARTWORK_TEST_DATABASE_URL` and `ARTWORK_TEST_APP_DATABASE_URL`. Use a dedicated loopback `endercharts_fixture_artwork_*` database.
 - Run `pnpm --filter @endercharts/web exec playwright test --config playwright.artwork.config.ts` against the dedicated preview with `ARTWORK_TEST_ORIGIN`, `ARTWORK_TEST_EMAIL` and `ARTWORK_TEST_PASSWORD`. It exercises both viewport modes through the same-origin gateway.
 - A Compose restore drill should back up real variants, restore to independent volumes and PostgreSQL, verify asset hashes and login role privileges, and check cache-safe removal. [Restore runbook](DEPLOYMENT.md#artwork-backup-and-restoration)
+
+## Phase 9 readiness gates
+
+Run the workspace gates using the pinned Node and pnpm versions. Against a disposable Compose database and queue, run `RUN_ADMIN_BROWSER=1 RUN_COLLECTION_ARTWORK=1 pnpm api:check`. This adds restricted-role collection schema tests, the real BullMQ replay and discovery suites, and the artwork lifecycle to the API and authentication checks. It provisions unique databases and removes them after the run. Run the dedicated browser tests with the isolated Phase 9 preview and the accessibility commands in the linked results.
+
+Use the labelled benchmark data and before/after query-plan procedure. Test production Compose separately using the TLS overlay and an isolated project. Keep runtime containers off public networks during failure and restoration drills. Preserve captured evidence and label skipped, blocked and inconclusive checks explicitly. [Benchmarks](phase9/performance.md) · [Accessibility](phase9/accessibility.md) · [Recovery](phase9/recovery.md).

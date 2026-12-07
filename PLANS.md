@@ -13,8 +13,8 @@ The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was
 | 5. Admin and manual intake | Owner approved. Administration redesign verified locally. | Build catalog management, CSV dry-run/commit, manual observations, issue triage, chart preview, approvals, audit and corrections | Operators can register a small roster, review conflicts and run private complete editions using authorized data or isolated fixtures. Concurrent retries and corrections pass. |
 | 6. Public website and history | Implemented, verified and pushed. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
 | 7. Streaming automation and jobs | Implemented and verified with isolated fixtures. Owner acceptance and real source rights pending. | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
-| 8. Artwork and media | Implemented and verified | Local filesystem adapter, quarantine, responsive WebP and AVIF, rights review, retirement and restore | Verify authorization, file limits, variant delivery, cache revocation and restore on self-hosted Linux. |
-| 9. Security, load and readiness | Pending feature completion | Independent review of authorization, data integrity, provider metadata and operations. Run browser/accessibility, query analysis, representative load, failure recovery and restore drills. | Critical gates pass, remaining risks signed off and measured operating targets documented with evidence. |
+| 8. Artwork and media | Owner approved, pushed and verified | Local filesystem adapter, quarantine, responsive WebP and AVIF, rights review, retirement and restore | Authorization, file limits, variant delivery, cache revocation and Linux restore verified. |
+| 9. Security, load and readiness | Implemented and verified locally | Independent review of authorization, data integrity, provider boundaries and operations. Browser, accessibility, query, representative load and recovery checks are recorded. | Pass hosted CI and confirm the documented production activation decisions before rollout. |
 | 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
 
 First real chart publication requires a rights-cleared, representative coverage pilot for every chosen acquisition path, including manual-only, plus the release readiness and deployment approvals. Phase 6 verified the public feature surfaces with isolated fictional data.
@@ -257,4 +257,10 @@ The workspace suite, database-backed authentication, 23 prior API cases, artwork
 
 [Preview instructions](README.md#phase-8-artwork-preview) · [Security](docs/SECURITY.md#artwork-and-private-storage) · [Database](docs/DATABASE.md#phase-8-artwork-records) · [Verification](docs/TESTING.md#phase-8-artwork-and-media)
 
-Phase 9 requires separate owner approval.
+The owner approved Phase 8. Commit `66dd3fa` was pushed to `main` as a fast-forward. The hosted AMD64 checks passed, including a clean Compose build and database and queue verification. [Phase 8 hosted checks](https://github.com/Walk3r11/EnderChartsRebrand/actions/runs/46414092504).
+
+## Phase 9 security, load and production readiness
+
+The owner authorized Phase 9 on 30 November 2026. The verification uses local, isolated fictional data on the existing single-host architecture. [Readiness record and handoff](docs/phase9/readiness.md) · [Independent assurance](docs/phase9/assurance.md) · [Benchmarks and query plans](docs/phase9/performance.md) · [Provider activation gates](docs/phase9/provider-readiness.md).
+
+Phase 10, production deployment and live provider activation require separate authorization. Public registration remains disabled.

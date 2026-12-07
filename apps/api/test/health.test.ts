@@ -83,4 +83,35 @@ describe("health routes", () => {
 
     expect(closeDatabase).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps metric labels bounded and excludes request contents", async () => {
+    const api = await setup({ checkDatabase: async () => true });
+    await api.inject({
+      method: "GET",
+      url: "/private-route-example?token=fixture-query",
+      headers: { cookie: "session=fixture-cookie" },
+    });
+    const response = await api.inject({
+      method: "GET",
+      url: "/health/metrics",
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.body).not.toMatch(
+      /private-route-example|fixture-query|fixture-cookie/,
+    );
+    const [entry] = response.json().requests;
+    expect(entry).toMatchObject({
+      method: "GET",
+      route: "unmatched",
+      statusClass: 4,
+      count: 1,
+    });
+    expect(
+      entry.latencyBuckets.reduce(
+        (total: number, bound: number) => total + bound,
+        0,
+      ),
+    ).toBe(1);
+  });
 });

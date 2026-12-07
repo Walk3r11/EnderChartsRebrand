@@ -7,7 +7,7 @@ import { createServer, request as forwardRequest } from "node:http";
 import process from "node:process";
 import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URLSearchParams } from "node:url";
 import { test } from "node:test";
 import { createIdentity, provisionLocalUser } from "@endercharts/auth";
 import { createApi } from "../dist/api.js";
@@ -15,6 +15,7 @@ import { createApiContext } from "../dist/context.js";
 import { appDatabaseUrl, openDatabase, ownerDatabaseUrl } from "./fixture.mjs";
 
 const host = "127.0.0.1";
+const ingressDatabaseUrl = process.env.DATABASE_PHASE9_INGRESS_APP_TEST_URL;
 const nextServer = fileURLToPath(
   new URL("../../web/.next/standalone/apps/web/server.js", import.meta.url),
 );
@@ -35,8 +36,11 @@ async function portForNext() {
   return port;
 }
 
-async function startReplica(t, { origin, secret, mail }) {
-  const database = openDatabase(appDatabaseUrl);
+async function startReplica(
+  t,
+  { origin, secret, mail, databaseUrl = appDatabaseUrl },
+) {
+  const database = openDatabase(databaseUrl);
   let app;
   t.after(() => (app ? app.close() : database.$disconnect()));
   const identity = createIdentity({
@@ -67,7 +71,7 @@ async function startReplica(t, { origin, secret, mail }) {
   return { database, address: await app.getUrl() };
 }
 
-async function startNext(t, { port, origin, internalOrigin }) {
+async function startNext(t, { port, origin, internalOrigin, ingressKey }) {
   const next = spawn(process.execPath, [nextServer], {
     env: {
       APP_ENV: "test",
@@ -77,6 +81,7 @@ async function startNext(t, { port, origin, internalOrigin }) {
       PORT: String(port),
       AUTH_PUBLIC_ORIGIN: origin,
       API_INTERNAL_ORIGIN: internalOrigin,
+      ...(ingressKey ? { AUTH_INGRESS_SHARED_SECRET: ingressKey } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -355,8 +360,10 @@ test(
     );
     const reset = await mailLink("reset-password");
     assert.equal(reset.origin, origin);
-    assert.ok(reset.pathname.startsWith(auth + "/reset-password/"));
-    const token = reset.pathname.split("/").at(-1);
+    assert.equal(reset.pathname, "/admin/reset-password");
+    assert.equal(reset.search, "");
+    const token = new URLSearchParams(reset.hash.slice(1)).get("token");
+    assert.ok(token);
     const newPassword = randomBytes(24).toString("hex");
     activeReplica = 1;
     await expectStatus(
@@ -402,5 +409,76 @@ test(
         "Standalone server output must omit fixture credentials and mail tokens",
       );
     }
+  },
+);
+
+test(
+  "only the configured ingress can attribute a client through the web and API",
+  {
+    skip: !ingressDatabaseUrl,
+    timeout: 30_000,
+  },
+  async (t) => {
+    assert.ok(["local", "test"].includes(process.env.APP_ENV));
+    assert.match(
+      new URL(ingressDatabaseUrl).pathname,
+      /^\/endercharts_fixture_ingress_/,
+    );
+    const ingressKey = randomBytes(32).toString("hex");
+    const original = process.env.AUTH_INGRESS_SHARED_SECRET;
+    process.env.AUTH_INGRESS_SHARED_SECRET = ingressKey;
+    t.after(() => {
+      if (original === undefined) delete process.env.AUTH_INGRESS_SHARED_SECRET;
+      else process.env.AUTH_INGRESS_SHARED_SECRET = original;
+    });
+    const port = await portForNext();
+    const origin = `http://${host}:${port}`;
+    const replica = await startReplica(t, {
+      origin,
+      secret: randomBytes(32).toString("hex"),
+      mail: [],
+      databaseUrl: ingressDatabaseUrl,
+    });
+    await startNext(t, {
+      port,
+      origin,
+      internalOrigin: replica.address,
+      ingressKey,
+    });
+
+    const email = `ingress-${randomUUID()}@example.test`;
+    const password = randomBytes(24).toString("hex");
+    const user = await provisionLocalUser(replica.database, {
+      email,
+      password,
+      name: "Fictional ingress operator",
+      verifiedEmail: true,
+    });
+    async function login(headers) {
+      const response = await fetch(origin + "/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json", ...headers },
+        body: JSON.stringify({ email, password }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      await expectStatus(response, 200);
+    }
+    await login({
+      "x-forwarded-for": "192.0.2.7",
+      "x-endercharts-ingress-client-ip": "192.0.2.7",
+    });
+    await login({
+      "x-endercharts-ingress-client-ip": "192.0.2.19",
+      "x-endercharts-ingress-key": ingressKey,
+    });
+    const sessions = await replica.database.session.findMany({
+      where: { userId: user.id },
+      select: { ipAddress: true },
+    });
+    assert.deepEqual(sessions.map(({ ipAddress }) => ipAddress).sort(), [
+      host,
+      "192.0.2.19",
+    ]);
+    await expectStatus(fetch(origin + "/health/metrics"), 404);
   },
 );

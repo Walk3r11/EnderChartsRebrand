@@ -39,7 +39,7 @@ export function openDatabase(url) {
 export async function openApiFixture(
   databaseUrl = appDatabaseUrl,
   label = "phase4",
-  { fixtureOwnerUrl, operatorMail } = {},
+  { fixtureOwnerUrl, operatorMail, staffMfa, identitySecret } = {},
 ) {
   if (typeof databaseUrl === "string" && !databaseUrl.includes("://")) {
     label = databaseUrl;
@@ -65,7 +65,8 @@ export async function openApiFixture(
     database,
     origin,
     secure: false,
-    secret: randomBytes(32).toString("hex"),
+    secret: identitySecret ?? randomBytes(32).toString("hex"),
+    staffMfa,
     async sendMail(message) {
       mail.push(message);
     },

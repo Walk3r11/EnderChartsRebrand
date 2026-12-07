@@ -609,6 +609,8 @@ model User {
   roles       UserRole[]
   permissions UserPermission[]
   ownerships  ArtistOwnership[]
+  staffFactor StaffFactor?
+  privacyRequests AccountDataRequest[]
 
   @@index([createdAt, id])
   @@map("users")
@@ -623,6 +625,8 @@ model Session {
   ipAddress String?  @map("ip_address")
   userAgent String?  @map("user_agent")
   userId    String   @map("user_id")
+  staffVerifiedAt DateTime? @map("staff_verified_at") @db.Timestamptz(3)
+  staffProofDigest String? @map("staff_proof_digest")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -674,6 +678,50 @@ model RateLimit {
 
   @@index([lastRequest])
   @@map("rate_limits")
+}
+
+model StaffFactor {
+  userId String @id @map("user_id")
+  encryptedSecret String @map("encrypted_secret")
+  lastCounter BigInt @default(-1) @map("last_counter")
+  recoveryDigests String[] @map("recovery_digests")
+  provisionedAt DateTime @default(now()) @map("provisioned_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff_factors")
+}
+
+model AuthAttemptBucket {
+  key String @id
+  attempts Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("auth_attempt_buckets")
+}
+
+model AccountDataRequest {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId String @map("user_id")
+  kind String
+  status String
+  requestedAt DateTime @default(now()) @map("requested_at") @db.Timestamptz(3)
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(3)
+  decidedBy String? @map("decided_by")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, requestedAt])
+  @@index([status, requestedAt])
+  @@map("account_data_requests")
+}
+
+model AccountDeletionTombstone {
+  userId String @id @map("user_id")
+  erasedAt DateTime @map("erased_at") @db.Timestamptz(3)
+
+  @@map("account_deletion_tombstones")
 }
 
 model UserRole {

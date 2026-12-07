@@ -1140,3 +1140,21 @@
     text-align: left;
   }
 }
+
+.ops-security-dialog {
+  width: min(calc(100% - 2rem), 30rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--ops-border);
+  border-radius: 12px;
+  background: var(--ops-white);
+  color: var(--ops-text);
+  overflow: auto;
+}
+.ops-security-dialog::backdrop {
+  background: rgb(22 24 20 / 66%);
+}
+.ops-security-dialog > * + * {
+  margin-top: 0.8rem;
+}

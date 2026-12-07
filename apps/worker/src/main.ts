@@ -57,7 +57,17 @@ function start(): void {
       }
     },
   );
-  const server = createHealthServer(() => !stopping, isReady);
+  const server = createHealthServer(
+    () => !stopping,
+    isReady,
+    async () => ({
+      uptimeSeconds: process.uptime(),
+      residentBytes: process.memoryUsage.rss(),
+      redisConnected: probeRedis.status === "ready",
+      processorRunning: processorListening && worker.isRunning(),
+      collection: (await collection?.metrics()) ?? null,
+    }),
+  );
 
   function stop(exitCode: number): void {
     if (stopping) return;

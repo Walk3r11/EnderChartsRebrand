@@ -4,7 +4,10 @@ import { useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage } from "../_components/client";
 import { Field, Notice } from "../_components/ui";
 
+import { useHydrated } from "../_components/use-hydrated";
+
 export function LoginForm() {
+  const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -14,11 +17,16 @@ export function LoginForm() {
     setError("");
     setPending(true);
     try {
-      await api("/api/auth/sign-in/email", {
-        method: "POST",
-        body: { email: form.get("email"), password: form.get("password") },
-      });
-      window.location.assign("/admin");
+      const result = await api<{ staffMfaRequired?: boolean }>(
+        "/api/auth/sign-in/email",
+        {
+          method: "POST",
+          body: { email: form.get("email"), password: form.get("password") },
+        },
+      );
+      window.location.assign(
+        result.staffMfaRequired ? "/admin/verify" : "/admin",
+      );
     } catch (exception) {
       setPending(false);
       setError(
@@ -31,14 +39,16 @@ export function LoginForm() {
 
   return (
     <form
+      method="post"
       className="ops-form"
       onSubmit={(event) => void login(event)}
-      aria-busy={pending}
+      aria-busy={pending || !hydrated}
     >
       {error && <Notice kind="error">{error}</Notice>}
       <Field label="Email address">
         <input
           name="email"
+          disabled={!hydrated}
           autoComplete="username"
           type="email"
           required
@@ -48,13 +58,18 @@ export function LoginForm() {
       <Field label="Password">
         <input
           name="password"
+          disabled={!hydrated}
           autoComplete="current-password"
           type="password"
           required
           maxLength={128}
         />
       </Field>
-      <button className="ops-button" type="submit" disabled={pending}>
+      <button
+        className="ops-button"
+        type="submit"
+        disabled={pending || !hydrated}
+      >
         {pending ? "Signing in…" : "Sign in"}
       </button>
     </form>

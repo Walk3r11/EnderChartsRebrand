@@ -42,6 +42,8 @@ export function readIdentityEnvironment(env: Environment) {
   const fixtures = env.ENDERCHARTS_FIXTURES === "1";
   if (secure && fixtures)
     throw new Error("Fixture mode is restricted to local or test environments");
+  if (!secure && env.AUTH_STAFF_MFA === "1" && !fixtures)
+    throw new Error("Local staff MFA requires a disposable fixture database");
   const mailDirectory = env.AUTH_FIXTURE_MAIL_DIRECTORY;
   if (secure && mailDirectory)
     throw new Error(
@@ -52,6 +54,7 @@ export function readIdentityEnvironment(env: Environment) {
     secret: configuredSecret,
     secure,
     fixtures,
+    staffMfa: secure || env.AUTH_STAFF_MFA === "1",
     mailDirectory,
   } as const;
 }

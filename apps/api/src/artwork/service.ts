@@ -13,6 +13,7 @@ import {
   audit,
   found,
   mutate,
+  requireRecent,
   type ApiContext,
   type ApiTransaction,
 } from "../context.js";
@@ -253,6 +254,7 @@ export class ArtworkService implements OnApplicationShutdown {
 
   approve(request: FastifyRequest, id: string, rightsRef: string) {
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      requireRecent(actor);
       const row = found(await tx.artworkAsset.findUnique({ where: { id } }));
       if (row.status !== "staged") throw new ConflictException();
       const target = targetOf(row);
@@ -299,6 +301,7 @@ export class ArtworkService implements OnApplicationShutdown {
 
   remove(request: FastifyRequest, id: string) {
     return mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      requireRecent(actor);
       const row = found(
         await tx.artworkAsset.findUnique({
           where: { id },
@@ -365,6 +368,7 @@ export class ArtworkService implements OnApplicationShutdown {
 
   async requestCleanup(request: FastifyRequest) {
     await mutate(this.context, request, "catalog.write", async (tx, actor) => {
+      requireRecent(actor);
       await audit(
         tx,
         actor.id,

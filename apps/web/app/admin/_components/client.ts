@@ -1,3 +1,5 @@
+import { stepUpRequired } from "./staff-status";
+
 export type AdminUser = {
   id: string;
   name: string;
@@ -24,6 +26,7 @@ const errors: Record<number, string> = {
   409: "This conflicts with an existing record or a newer update. Refresh and review before trying again.",
   413: "The submission exceeds the allowed size.",
   422: "The operation failed its validation checks. Review the current inputs and coverage.",
+  428: "Verify your identity, then repeat the action.",
   429: "Too many requests. Wait a minute before trying again.",
 };
 
@@ -55,6 +58,8 @@ export async function api<T>(
           }),
   });
   if (!response.ok) {
+    if (response.status === 428 && typeof window !== "undefined")
+      window.dispatchEvent(new Event(stepUpRequired));
     throw new ApiError(
       response.status,
       errors[response.status] ??

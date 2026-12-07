@@ -48,6 +48,7 @@ export type Principal = {
   name: string;
   sessionId: string;
   authenticatedAt: Date;
+  staffProof?: string;
   roles: readonly Role[];
   permissions: readonly Permission[];
 };

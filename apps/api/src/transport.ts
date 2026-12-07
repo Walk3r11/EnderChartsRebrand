@@ -6,6 +6,12 @@ import {
 } from "@nestjs/common";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { FastifyInstance, FastifyReply } from "fastify";
+import {
+  ingressIpHeader,
+  ingressKeyHeader,
+  readIngressKey,
+  trustedIngressAddress,
+} from "@endercharts/config/ingress";
 import type { ApiContext } from "./context.js";
 import { requestHeaders } from "./context.js";
 import { createOpenApi } from "./openapi.js";
@@ -19,6 +25,7 @@ const messages: Record<number, string> = {
   413: "Request body is too large",
   415: "Unsupported content type",
   422: "Operation did not pass validation",
+  428: "Recent authentication required",
   429: "Too many requests",
   503: "Service unavailable",
 };
@@ -35,12 +42,14 @@ class ApiErrors implements ExceptionFilter {
     const reply = host.switchToHttp().getResponse<FastifyReply>();
     if (reply.sent) return;
     const native = exception as { statusCode?: number };
-    const status =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : [400, 413, 415, 429].includes(native?.statusCode ?? 0)
-          ? native.statusCode!
-          : 500;
+    let status = 500;
+    if (exception instanceof HttpException) {
+      status = exception.getStatus();
+      if (status === 403 && exception.message === "step_up_required")
+        status = 428;
+    } else if ([400, 413, 415, 429].includes(native?.statusCode ?? 0)) {
+      status = native.statusCode!;
+    }
     report(reply, status);
   }
 }
@@ -48,6 +57,7 @@ class ApiErrors implements ExceptionFilter {
 function configureRequestPolicy(
   adapter: FastifyInstance,
   context: ApiContext,
+  clientAddress: (request: import("fastify").FastifyRequest) => string,
 ): void {
   const limits = new Map<string, { started: number; used: number }>();
   let lastSweep = 0;
@@ -80,7 +90,7 @@ function configureRequestPolicy(
         : read
           ? "read"
           : "write";
-    const key = `${category}:${request.ip}`;
+    const key = `${category}:${clientAddress(request)}`;
     let slot = limits.get(key);
     if (!slot || now - slot.started >= 60_000) {
       if (!slot && limits.size >= 10_000) return report(reply, 429);
@@ -126,8 +136,18 @@ export function configureApiTransport(
   context: ApiContext,
 ): void {
   const adapter: FastifyInstance = app.getHttpAdapter().getInstance();
+  const ingressKey = readIngressKey(process.env.AUTH_INGRESS_SHARED_SECRET);
+  function clientAddress(request: import("fastify").FastifyRequest) {
+    return (
+      trustedIngressAddress(
+        ingressKey,
+        request.headers[ingressKeyHeader],
+        request.headers[ingressIpHeader],
+      ) ?? request.ip
+    );
+  }
   app.useGlobalFilters(new ApiErrors());
-  configureRequestPolicy(adapter, context);
+  configureRequestPolicy(adapter, context, clientAddress);
   adapter.route({
     method: ["GET", "POST"],
     url: "/api/auth/*",
@@ -140,7 +160,7 @@ export function configureApiTransport(
         )
           return report(reply, 400);
         const headers = requestHeaders(request.headers);
-        headers.set("x-endercharts-client-ip", request.ip);
+        headers.set("x-endercharts-client-ip", clientAddress(request));
         const body =
           request.method === "POST" && request.body !== undefined
             ? JSON.stringify(request.body)

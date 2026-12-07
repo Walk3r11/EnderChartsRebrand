@@ -88,6 +88,7 @@ const failureDescriptions = {
   413: "Request body exceeds 64 KiB",
   415: "Unsupported content type",
   422: "Operation did not pass publication checks",
+  428: "A recent staff factor verification is required",
   429: "Too many requests",
   503: "Service unavailable",
 };
@@ -174,7 +175,7 @@ export function createOpenApi(app: NestFastifyApplication) {
 
   for (const [path, item] of Object.entries(document.paths)) {
     if (!path.startsWith("/api/v1/")) continue;
-    for (const method of ["get", "post", "patch", "put"] as const) {
+    for (const method of ["get", "post", "patch", "put", "delete"] as const) {
       const operation = item[method];
       if (!operation) continue;
       const statuses: FailureStatus[] = [400, 429];
@@ -182,7 +183,7 @@ export function createOpenApi(app: NestFastifyApplication) {
       if (path.includes("{")) statuses.push(404);
       if (method !== "get") {
         operation.parameters = [...(operation.parameters ?? []), originHeader];
-        statuses.push(409, 413, 415);
+        statuses.push(409, 413, 415, 428);
       }
       if (path.endsWith("/publish") || path.endsWith("/correct"))
         statuses.push(422);
@@ -198,7 +199,7 @@ export function createOpenApi(app: NestFastifyApplication) {
       callbackURL,
       rememberMe: z.boolean().optional(),
     }),
-    response: authUser,
+    response: authUser.extend({ staffMfaRequired: z.literal(true).optional() }),
     errors: [401, 403, 413, 415, 429],
     origin: true,
   });
@@ -208,6 +209,34 @@ export function createOpenApi(app: NestFastifyApplication) {
       response: authUser.nullable(),
       errors: [403, 429, 503],
     }),
+  };
+  document.paths["/api/auth/staff/status"] = {
+    get: authOperation("Read the current session's staff verification state", {
+      response: z.strictObject({
+        required: z.boolean(),
+        enrolled: z.boolean(),
+        verified: z.boolean(),
+        recent: z.boolean(),
+      }),
+      errors: [401, 403, 429, 503],
+      session: true,
+    }),
+  };
+  document.paths["/api/auth/staff/verify"] = {
+    post: authOperation(
+      "Verify an authenticator or single-use recovery code for this session",
+      {
+        request: z.strictObject({
+          code: z
+            .string()
+            .regex(/^(?:[0-9]{6}|[A-Za-z0-9_-]{24})$/)
+            .meta({ writeOnly: true }),
+        }),
+        errors: [400, 401, 403, 413, 415, 429, 503],
+        session: true,
+        origin: true,
+      },
+    ),
   };
   for (const [path, summary] of [
     ["sign-out", "Revoke the current session"],

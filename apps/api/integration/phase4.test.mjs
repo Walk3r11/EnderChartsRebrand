@@ -845,5 +845,42 @@ test(
     const familyOnly = await json("GET", publicChart(albums, "latest"), 200);
     assert.equal(familyOnly.items[0].subject.release, null);
     assert.deepEqual(familyOnly.items[0].subject.artists, []);
+
+    const authoritative = await send("GET", publicChart(hot, "latest"), 200);
+    const sealedId = authoritative.json().editionId;
+    await operatorWrite(
+      `/api/v1/admin/collection/authorizations/${firstRecording.authorizationId}/revoke`,
+      {
+        confirmed: true,
+        reason:
+          "Withdrawal of fictional source authorization for new publication",
+      },
+      "POST",
+      200,
+    );
+    const afterRevocation = await operatorWrite(adminChart(hot, "generate"), {
+      date: incompleteDate,
+    });
+    assert.equal(afterRevocation.status, "incomplete");
+    assert.equal(
+      afterRevocation.items.some(({ subjectId }) => subjectId === first.id),
+      false,
+    );
+    await send("GET", publicChart(hot, "latest"), 404, {
+      headers: { "if-none-match": authoritative.headers.etag },
+    });
+    for (const chart of [hot, albums]) {
+      const archive = await json("GET", publicChart(chart, "archive"), 200);
+      assert.deepEqual(archive.items, []);
+      await send("GET", publicChart(chart, today), 404);
+    }
+    const hiddenHistory = await json("GET", combinedTrackPath, 200);
+    assert.deepEqual(hiddenHistory.streams.items, []);
+    assert.deepEqual(hiddenHistory.ranks.items, []);
+    const retained = await database.chartPublicationHead.findFirst({
+      where: { editionId: sealedId },
+      select: { editionId: true },
+    });
+    assert.equal(retained?.editionId, sealedId);
   },
 );

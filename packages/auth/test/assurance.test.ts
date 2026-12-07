@@ -316,9 +316,10 @@ describe.skipIf(!integrationUrl)("Better Auth with PostgreSQL", () => {
       const reset = mail.shift()!;
       expect(reset.type).toBe("reset-password");
       const resetUrl = new URL(reset.url);
-      const token =
-        resetUrl.searchParams.get("token") ??
-        resetUrl.pathname.split("/").at(-1)!;
+      expect(resetUrl.pathname).toBe("/admin/reset-password");
+      expect(resetUrl.search).toBe("");
+      const token = new URLSearchParams(resetUrl.hash.slice(1)).get("token")!;
+      expect(token).toBeTruthy();
 
       const queryOnly = new URL("/api/auth/reset-password", origin);
       queryOnly.searchParams.set("token", token);

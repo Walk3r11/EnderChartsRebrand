@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./ingress": {
+      "types": "./dist/ingress.d.ts",
+      "default": "./dist/ingress.js"
     }
   },
   "scripts": {

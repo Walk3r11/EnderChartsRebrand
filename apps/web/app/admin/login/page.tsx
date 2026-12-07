@@ -10,6 +10,7 @@ export const metadata: Metadata = { title: "Operator sign in" };
 export default async function AdminLoginPage() {
   const session = await operatorSession();
   if (session.state === "operator") redirect("/admin");
+  if (session.state === "challenge") redirect("/admin/verify");
 
   return (
     <main className="ops-auth">
@@ -27,6 +28,9 @@ export default async function AdminLoginPage() {
           Use your verified operator account to manage the catalogue and charts.
         </p>
         <LoginForm />
+        <Link className="ops-auth-back" href="/admin/forgot-password">
+          Forgot password?
+        </Link>
         <Link className="ops-auth-back" href="/">
           Return to public site
         </Link>

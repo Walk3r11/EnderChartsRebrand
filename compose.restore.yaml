@@ -1,0 +1,28 @@
+# Use only with a new endercharts-restore-* project and disposable dedicated volumes.
+services:
+  postgres:
+    restart: "no"
+    ports: !reset []
+    networks: !override [recovery]
+  redis:
+    restart: "no"
+    ports: !reset []
+    networks: !override [recovery]
+  migrate:
+    networks: !override [recovery]
+  web:
+    restart: "no"
+    ports: !reset []
+    networks: !override [recovery]
+  api:
+    restart: "no"
+    ports: !reset []
+    networks: !override [recovery]
+  worker:
+    restart: "no"
+    ports: !reset []
+    networks: !override [recovery]
+
+networks:
+  recovery:
+    internal: true

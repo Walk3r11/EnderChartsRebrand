@@ -36,6 +36,7 @@ import {
 import { ARTWORK_SERVICE, ArtworkService } from "./artwork/service.js";
 import { chartControllers } from "./charts/index.js";
 import { API_CONTEXT, type ApiContext } from "./context.js";
+import { registerHttpMetrics } from "./metrics.js";
 import { configureApiTransport } from "./transport.js";
 
 type ApiDependencies = {
@@ -151,9 +152,19 @@ export async function createApi(
     : undefined;
   const app = await NestFactory.create<NestFastifyApplication>(
     ApiModule.register(dependencies, artwork),
-    new FastifyAdapter({ logger: false, bodyLimit: 65_536, trustProxy: false }),
+    new FastifyAdapter({
+      logger: false,
+      bodyLimit: 65_536,
+      trustProxy: false,
+      connectionTimeout: 20_000,
+      requestTimeout: 30_000,
+    }),
     { abortOnError: false, logger },
   );
+  registerHttpMetrics(app.getHttpAdapter().getInstance(), {
+    logFailures: logger !== false,
+    ...(artwork ? { artworkRoot: artwork.settings.root } : {}),
+  });
   if (dependencies.context && artwork) {
     configureApiTransport(app, dependencies.context);
     registerArtworkUpload(app.getHttpAdapter().getInstance(), artwork);

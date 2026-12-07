@@ -170,6 +170,9 @@ async function readDays(
       ) d
       LEFT JOIN stream_snapshots s ON s.id = d.observation_id AND s.validation_status = 'valid'
       LEFT JOIN source_authorization_versions g ON g.id = s.authorization_id AND g.may_publish
+        AND NOT EXISTS (
+          SELECT 1 FROM collection_source_revocations revoked WHERE revoked.authorization_id = g.id
+        )
       WHERE slot.recording_id = a.recording_id AND slot.boundary_id = p.opening_boundary_id
         AND ((${dataset} = 'fixture' AND s.source = 'fixture') OR
              (${dataset} = 'authorized' AND s.source <> 'fixture' AND g.id IS NOT NULL))
@@ -183,6 +186,9 @@ async function readDays(
       ) d
       LEFT JOIN stream_snapshots s ON s.id = d.observation_id AND s.validation_status = 'valid'
       LEFT JOIN source_authorization_versions g ON g.id = s.authorization_id AND g.may_publish
+        AND NOT EXISTS (
+          SELECT 1 FROM collection_source_revocations revoked WHERE revoked.authorization_id = g.id
+        )
       WHERE slot.recording_id = a.recording_id AND slot.boundary_id = p.closing_boundary_id
         AND ((${dataset} = 'fixture' AND s.source = 'fixture') OR
              (${dataset} = 'authorized' AND s.source <> 'fixture' AND g.id IS NOT NULL))

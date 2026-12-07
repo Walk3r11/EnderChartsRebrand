@@ -61,6 +61,8 @@ Recharts receives bounded numeric coordinates derived with BigInt. Tooltips and 
 
 The authorized API accepts a bounded upload into a private quarantine directory. Sharp verifies bytes, applies the crop, strips metadata and writes catalogue-sized AVIF and WebP variants under a generated UUID. The raw upload is then discarded. The API checks all variants before transactional approval and validates active rights and catalogue visibility at image delivery. `ArtworkStorage` is the replaceable boundary for the local adapter and a future object store.
 
+Phase 9 reserves the artwork upload slot before opening the Fastify request buffer. The API and worker expose bounded internal diagnostics, and the self-hosted Compose topology separates web, API, database and Redis connections. Managed ingress passes client addresses only through the configured shared trust boundary. Redis restricts each named user to its queue or health capability. A restored instance remains on a private network under a durable recovery hold until reconciliation and verification. [Operational signals](phase9/operations.md) · [Recovery](phase9/recovery.md).
+
 ## Frontend and operations
 
 Build semantic server-rendered editorial pages and shared design tokens. Include responsive chart rows, accessible status labels, text or tables for interactive Recharts views, and meaningful keyboard focus. Run Recharts in client components. Raw integer strings remain authoritative in accessible values and tooltips. Catalog pages show accepted platform points and coverage gaps. Get owner approval for visual identity before final UI acceptance.

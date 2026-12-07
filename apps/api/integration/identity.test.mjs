@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { after, before, test } from "node:test";
+import { URLSearchParams } from "node:url";
+import { provisionStaffFactor } from "@endercharts/auth";
 import {
   appDatabaseUrl,
   openApiFixture,
@@ -174,7 +176,10 @@ test("verification and password recovery deliver local mail, preserve generic re
   assert.deepEqual(known.json(), absent.json());
   const resetLink = await readMail("reset-password", pending.email);
   assert.equal(resetLink.origin, origin);
-  const token = resetLink.pathname.split("/").at(-1);
+  assert.equal(resetLink.pathname, "/admin/reset-password");
+  assert.equal(resetLink.search, "");
+  const token = new URLSearchParams(resetLink.hash.slice(1)).get("token");
+  assert(token);
   const newPassword = randomBytes(24).toString("hex");
   const reset = () =>
     fixture.request("POST", "/api/auth/reset-password", {
@@ -561,4 +566,207 @@ test("malformed API payloads and documentation use the expected server policies"
       url: "https://open.spotify.com/track/fictional",
     },
   ]);
+});
+
+test("scope and expire reviewed data exports and revoke only the caller's sessions", async () => {
+  const { request } = fixture;
+  const owner = openDatabase(ownerDatabaseUrl);
+  const subject = await fixture.provision();
+  const stranger = await fixture.provision();
+  const signIn = await fixture.signIn(subject.email, subject.password);
+  const otherSession = fixture.cookieFrom(signIn);
+  const options = { cookie: subject.cookie };
+  try {
+    const listed = await request("GET", "/api/v1/me/sessions", options);
+    assert.equal(listed.statusCode, 200);
+    assert.equal(listed.json().items.length, 2);
+    const revokeId = listed.json().items.find((session) => !session.current).id;
+    const revoke = (cookie) =>
+      request("DELETE", `/api/v1/me/sessions/${revokeId}`, { cookie });
+    assert.equal((await revoke(stranger.cookie)).statusCode, 200);
+    assert.equal(
+      (await request("GET", "/api/v1/me", { cookie: otherSession })).statusCode,
+      200,
+    );
+    assert.equal((await revoke(subject.cookie)).statusCode, 200);
+    assert.equal(
+      (await request("GET", "/api/v1/me", { cookie: otherSession })).statusCode,
+      401,
+    );
+
+    const base = "/api/v1/me/data-requests";
+    const queue = "/api/v1/admin/users/data-requests";
+    for (let attempt = 0; attempt < 2; attempt++)
+      assert.equal(
+        (await request("POST", base, { ...options, body: { type: "export" } }))
+          .statusCode,
+        201,
+      );
+    const list = (await request("GET", base, options)).json();
+    assert.equal(list.items.length, 1);
+    const key = list.items[0].id;
+    const download = (cookie) =>
+      request("GET", `${base}/${key}/export`, { cookie });
+    assert.equal((await download(subject.cookie)).statusCode, 404);
+    assert.equal((await request("GET", queue, options)).statusCode, 403);
+    const approve = `${queue}/${key}/decision`;
+    assert.equal(
+      (
+        await request("POST", approve, {
+          ...options,
+          body: { decision: "approve" },
+        })
+      ).statusCode,
+      403,
+    );
+    const approved = await request("POST", approve, {
+      cookie: superAdmin.cookie,
+      body: { decision: "approve" },
+    });
+    assert.equal(approved.statusCode, 201, approved.body);
+    assert.equal((await download(stranger.cookie)).statusCode, 404);
+    const personal = await download(subject.cookie);
+    assert.equal(personal.statusCode, 200, personal.body);
+    assert.equal(personal.headers["cache-control"], "private, no-store");
+    assert.equal(personal.json().account.email, subject.email);
+    assert.equal(
+      Object.keys(personal.json().account.accounts[0]).sort().join(","),
+      "createdAt,providerId",
+    );
+    assert.ok(!personal.body.includes(stranger.email));
+    const expired = new Date(Date.now() - 25 * 60 * 60_000);
+    await owner.accountDataRequest.update({
+      where: { id: key },
+      data: { requestedAt: expired, decidedAt: expired },
+    });
+    assert.equal((await download(subject.cookie)).statusCode, 404);
+  } finally {
+    await owner.$disconnect();
+  }
+});
+
+test("approved erasure revokes access, removes credentials and preserves a minimal restore record", async () => {
+  const { request } = fixture;
+  const subject = await fixture.provision();
+  const owner = openDatabase(ownerDatabaseUrl);
+  try {
+    const base = "/api/v1/me/data-requests";
+    const requestOptions = { cookie: subject.cookie };
+    const created = await request("POST", base, {
+      ...requestOptions,
+      body: { type: "deletion" },
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    const pending = (await request("GET", base, requestOptions)).json()
+      .items[0];
+    const decisionPath = `/api/v1/admin/users/data-requests/${pending.id}/decision`;
+    const decision = await request("POST", decisionPath, {
+      cookie: superAdmin.cookie,
+      body: { decision: "approve" },
+    });
+    assert.equal(decision.statusCode, 201, decision.body);
+    assert.equal(decision.json().status, "completed");
+    assert.equal(
+      (await request("GET", "/api/v1/me", requestOptions)).statusCode,
+      401,
+    );
+    const erased = await owner.user.findUniqueOrThrow({
+      where: { id: subject.id },
+    });
+    assert.match(erased.email, /@accounts\.invalid$/);
+    assert.equal(erased.name, "Deleted account");
+    assert.ok(erased.disabledAt);
+    assert.equal(
+      await owner.account.count({ where: { userId: subject.id } }),
+      0,
+    );
+    assert.equal(
+      await owner.accountDataRequest.count({ where: { userId: subject.id } }),
+      0,
+    );
+    const tombstone = await owner.accountDeletionTombstone.findUniqueOrThrow({
+      where: { userId: subject.id },
+    });
+    assert.ok(tombstone.erasedAt);
+    await owner.$queryRaw`SELECT 1 FROM public.reapply_privacy_deletion(${subject.id}, ${tombstone.erasedAt})`;
+    assert.deepEqual(
+      await owner.accountDeletionTombstone.findUnique({
+        where: { userId: subject.id },
+      }),
+      tombstone,
+    );
+  } finally {
+    await owner.$disconnect();
+  }
+});
+
+test("staff management requires the second factor and refreshes the proof for a stale privileged operation", async () => {
+  const identitySecret = randomBytes(32).toString("base64url");
+  const owner = openDatabase(ownerDatabaseUrl);
+  const staff = await openApiFixture(appDatabaseUrl, "staff-step-up", {
+    staffMfa: true,
+    identitySecret,
+  });
+  const subject = await fixture.provision();
+  const path = `/api/v1/admin/users/${subject.id}`;
+  let codes;
+  try {
+    await provisionStaffFactor(owner, {
+      email: superAdmin.email,
+      secret: identitySecret,
+      async deliver(bundle) {
+        codes = bundle.recoveryCodes;
+      },
+    });
+    const first = await staff.signIn(superAdmin.email, superAdmin.password);
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.json().staffMfaRequired, true);
+    const baseCookie = staff.cookieFrom(first);
+    const update = (cookie) =>
+      staff.request("PATCH", path, { cookie, body: { disabled: true } });
+    const verify = (cookie, code) =>
+      staff.request("POST", "/api/auth/staff/verify", {
+        cookie,
+        body: { code },
+      });
+    assert.equal((await update(baseCookie)).statusCode, 401);
+    const firstProof = await verify(baseCookie, codes[0]);
+    assert.equal(firstProof.statusCode, 200);
+    const firstStaffCookie = `${baseCookie}; ${staff.cookieFrom(firstProof)}`;
+    await owner.session.updateMany({
+      where: { userId: superAdmin.id },
+      data: {
+        staffVerifiedAt: new Date(Date.now() - 16 * 60_000),
+      },
+    });
+    assert.equal(
+      (
+        await staff.request("GET", "/api/v1/admin/users", {
+          cookie: firstStaffCookie,
+        })
+      ).statusCode,
+      200,
+    );
+    const stale = await update(firstStaffCookie);
+    assert.equal(stale.statusCode, 428, stale.body);
+    assert.equal(
+      (await owner.user.findUniqueOrThrow({ where: { id: subject.id } }))
+        .disabledAt,
+      null,
+    );
+    const renewed = await verify(firstStaffCookie, codes[1]);
+    assert.equal(renewed.statusCode, 200);
+    assert.equal((await update(firstStaffCookie)).statusCode, 401);
+    const renewedCookie = `${baseCookie}; ${staff.cookieFrom(renewed)}`;
+    const changed = await update(renewedCookie);
+    assert.equal(changed.statusCode, 200, changed.body);
+    assert.equal(changed.json().disabled, true);
+    assert.equal(
+      (await fixture.request("GET", "/api/v1/me", { cookie: subject.cookie }))
+        .statusCode,
+      401,
+    );
+  } finally {
+    await Promise.all([staff.close(), owner.$disconnect()]);
+  }
 });

@@ -14,6 +14,7 @@ export default async function ProtectedLayout({
 }) {
   const session = await operatorSession();
   if (session.state === "guest") redirect("/admin/login");
+  if (session.state === "challenge") redirect("/admin/verify");
   if (session.state !== "operator") {
     return (
       <main className="ops-auth">
