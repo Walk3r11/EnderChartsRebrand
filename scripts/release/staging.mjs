@@ -590,6 +590,7 @@ function startServices(compose, preloaded) {
   try {
     compose([
       "up",
+      "--detach",
       preloaded ? "--no-build" : "--build",
       "--wait",
       "--wait-timeout",
@@ -619,6 +620,7 @@ async function main(args) {
     if (error.code === "EEXIST")
       throw new Error(
         "A staging operation already holds this private project.",
+        { cause: error },
       );
     throw error;
   }
