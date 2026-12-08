@@ -12,7 +12,7 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 
 FROM workspace AS build
-RUN pnpm build
+RUN pnpm build --concurrency=1
 
 FROM build AS api-package
 RUN pnpm --filter @endercharts/api --prod deploy --legacy /out/api

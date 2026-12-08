@@ -52,6 +52,7 @@ services:
       APP_ENV: production
       AUTH_PUBLIC_ORIGIN: ${AUTH_PUBLIC_ORIGIN:?Set the public HTTPS origin}
       AUTH_INGRESS_SHARED_SECRET: ${AUTH_INGRESS_SHARED_SECRET:-}
+      ENDERCHARTS_INDEXABLE: ${ENDERCHARTS_INDEXABLE:-0}
 
   api:
     restart: unless-stopped

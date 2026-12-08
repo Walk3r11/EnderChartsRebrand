@@ -11,20 +11,29 @@ import {
 type Dataset = "authorized" | "fixture";
 type PublishedStatus = "finalized" | "corrected";
 
-// All public projections use the same visibility gate and transaction clock.
-const publishedHead = Prisma.sql`
-  pub.status IN ('finalized', 'corrected')
-  AND NOT EXISTS (
-    SELECT 1
+// The earliest affected boundary per calendar is enough to hold later editions.
+// Compute it once per statement in the same snapshot as the publication heads.
+const withdrawnBoundaries = Prisma.sql`
+  withdrawn_boundaries AS MATERIALIZED (
+    SELECT evidence.calendar_id, min(evidence.cutoff_at) AS first_cutoff
     FROM collection_source_revocations revoked
     JOIN stream_snapshots snapshot ON snapshot.authorization_id = revoked.authorization_id
     JOIN snapshot_decisions decision ON decision.observation_id = snapshot.id
     JOIN snapshot_slots slot ON slot.id = snapshot.slot_id
     JOIN tracking_boundaries evidence ON evidence.id = slot.boundary_id
-    JOIN tracking_periods period ON period.id = head.period_id
+    GROUP BY evidence.calendar_id
+  )
+`;
+
+// All public projections use the same visibility gate and transaction clock.
+const publishedHead = Prisma.sql`
+  pub.status IN ('finalized', 'corrected')
+  AND NOT EXISTS (
+    SELECT 1
+    FROM tracking_periods period
     JOIN tracking_boundaries closing ON closing.id = period.closing_boundary_id
-    WHERE evidence.calendar_id = period.calendar_id
-      AND evidence.cutoff_at <= closing.cutoff_at
+    JOIN withdrawn_boundaries withdrawn ON withdrawn.calendar_id = period.calendar_id
+    WHERE period.id = head.period_id AND withdrawn.first_cutoff <= closing.cutoff_at
   )
   AND NOT EXISTS (
     SELECT 1 FROM chart_entries entry
@@ -113,7 +122,7 @@ export async function publicEdition(
   limit: number,
 ) {
   const [edition] = await db.$queryRaw<EditionRow[]>`
-    WITH visible_heads AS NOT MATERIALIZED (
+    WITH ${withdrawnBoundaries}, visible_heads AS MATERIALIZED (
       SELECT pub.edition_id AS id, pub.status, e.revision,
         to_char(pub.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "publishedAt",
         c.key AS chart, period.chart_date, e.coverage,
@@ -252,6 +261,7 @@ export async function publicArchive(
   limit: number,
 ) {
   const rows = await db.$queryRaw<PublicationRow[]>`
+    WITH ${withdrawnBoundaries}
     SELECT head.edition_id AS id, to_char(period.chart_date, 'YYYY-MM-DD') AS date, pub.status, e.revision,
       methodology.version AS "methodologyVersion"
     FROM chart_publication_heads head
@@ -303,7 +313,7 @@ export async function publicSubjectHistory(
   const metricsKey = release ? "releases" : "tracks";
   const ranks = kind === "track-ranks" || kind === "release-ranks";
   const [result] = await db.$queryRaw<{ entries: HistoryRow[] }[]>`
-    WITH subject AS (
+    WITH ${withdrawnBoundaries}, subject AS (
       SELECT r.family_id AS id
       FROM releases r JOIN release_families f ON f.id = r.family_id
       WHERE ${release} AND r.id = ${subjectId}::uuid AND r.kind IN ('album', 'ep')
@@ -429,7 +439,7 @@ export async function publicArtistAppearances(
   limit: number,
 ) {
   const [result] = await db.$queryRaw<{ items: ArtistAppearance[] }[]>`
-    WITH public_artist AS (
+    WITH ${withdrawnBoundaries}, public_artist AS (
       SELECT id
       FROM artists
       WHERE id = ${artistId}::uuid

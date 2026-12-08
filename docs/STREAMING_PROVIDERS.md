@@ -88,3 +88,7 @@ The provider contract preserves decimal strings through normalization. It distin
 | Permitted public source    | A replaceable adapter interface requires a platform key, authorization reference, catalogue discovery and the existing exact outcome contract.            | An approved transport, explicit access and usage permission, a verified effective-time policy and a finite request budget.                                      |
 
 The Phase 7.1 preview runs solely against the fictional catalogue. Its replay feeds synthetic legacy-shaped Spotify totals and SoundCloud counters through the existing immutable intake and chart workflow. The existing chart methodology applies. The adapters do not register a live transport or load external credentials.
+
+## Phase 10 pilot tooling
+
+The [offline coverage evaluator](phase10/pilot.md) checks an approved private cohort across 14 successive UTC days. It can rehearse the process with fictional evidence. The operator separately records credentials, acquisition and retention authority, derivation rights, and the intended public display scope before any activation.

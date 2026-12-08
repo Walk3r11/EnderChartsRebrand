@@ -30,6 +30,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm db:validate
       - run: pnpm test
+      - name: Check offline pilot and operational monitoring
+        run: node --test scripts/pilot/coverage.test.mjs scripts/monitoring/monitor.test.mjs
       - run: pnpm build
       - run: pnpm --filter @endercharts/web exec playwright install --with-deps chromium
       - run: pnpm --filter @endercharts/web test:e2e
@@ -50,6 +52,15 @@ jobs:
           pnpm chart:fixture integration endercharts_fixture_ci
       - run: pnpm smoke
       - run: docker compose --profile app exec -T worker node dist/smoke.js
+      - name: Verify production-shaped private HTTPS staging on main
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          phase10_stage="$RUNNER_TEMP/endercharts-private-staging"
+          node scripts/release/staging.mjs init "$phase10_stage" 3443
+          trap 'node scripts/release/staging.mjs stop "$phase10_stage"' EXIT
+          node scripts/release/staging.mjs start "$phase10_stage"
+          node scripts/release/staging.mjs check "$phase10_stage"
       - name: Clean up isolated CI containers
         if: always()
         run: |

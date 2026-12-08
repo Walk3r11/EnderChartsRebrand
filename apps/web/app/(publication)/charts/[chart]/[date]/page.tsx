@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../../../../lib/site-indexing";
 import { notFound } from "next/navigation";
 import { CHARTS, isChartKey } from "../../../../../lib/public-api";
 import { formatChartDate } from "../../../../../lib/public-format";
@@ -15,6 +16,7 @@ type Props = {
 export async function generateMetadata({ params }: Props) {
   const { chart, date } = await params;
   return {
+    ...publicationCanonical(`/charts/${chart}/${date}`),
     title:
       isChartKey(chart) && isChartDate(date)
         ? `${CHARTS[chart].name} · ${formatChartDate(date)} | EnderCharts`

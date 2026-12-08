@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../lib/site-indexing";
 import Link from "next/link";
 import {
   CHARTS,
@@ -14,6 +15,10 @@ import {
   StreamValue,
   subjectHref,
 } from "./_components/rankings";
+
+export function generateMetadata() {
+  return publicationCanonical("/");
+}
 
 function FeaturedChart({
   chart,

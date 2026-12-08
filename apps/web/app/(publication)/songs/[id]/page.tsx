@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../../../lib/site-indexing";
 import { ArtistCredits } from "../../_components/publication";
 import { Histories } from "../../_history/histories";
 import { ReleaseList } from "../../_history/listings";
@@ -32,7 +33,10 @@ export async function generateMetadata({
 }) {
   const id = publicId((await params).id);
   const subject = await getPublic<PublicTrack>(`/tracks/${id}`);
-  return { title: subject.status === "ok" ? subject.data.title : "Song" };
+  return {
+    ...publicationCanonical(`/songs/${id}`),
+    title: subject.status === "ok" ? subject.data.title : "Song",
+  };
 }
 
 export default async function SongPage({

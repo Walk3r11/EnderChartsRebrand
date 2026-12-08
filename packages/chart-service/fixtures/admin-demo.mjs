@@ -15,12 +15,31 @@ import { requireFixtureDatabase } from "./scenario.mjs";
 
 const url = new URL(process.env.DIRECT_DATABASE_URL ?? "");
 const publicDemo = process.argv.includes("--public");
+const historyOption = process.argv.find((argument) =>
+  argument.startsWith("--history-days="),
+);
+const historyFixture =
+  /^\/endercharts_fixture_collection_phase10_[a-z0-9_]+$/.test(url.pathname);
+const historyDays = historyOption ? Number(historyOption.split("=")[1]) : 15;
+if (
+  historyOption &&
+  (!historyFixture ||
+    !publicDemo ||
+    !Number.isInteger(historyDays) ||
+    historyDays < 30 ||
+    historyDays > 120)
+) {
+  throw new Error(
+    "Use 30–120 days on an isolated public Phase 10 history fixture.",
+  );
+}
 if (
   !["local", "test"].includes(process.env.APP_ENV ?? "") ||
   !["postgres:", "postgresql:"].includes(url.protocol) ||
   !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
   !/^\/endercharts_fixture_[a-z0-9_]+$/.test(url.pathname) ||
   (publicDemo &&
+    !historyFixture &&
     !/^\/endercharts_fixture_public_[a-z0-9_]+$/.test(url.pathname))
 )
   throw new Error(
@@ -195,10 +214,10 @@ try {
   );
 
   const dates = [];
-  for (let index = 0; index <= 15; index += 1)
+  for (let index = 0; index <= historyDays; index += 1)
     dates.push(await registerTrackingDay(db, dayText(index), methodologyId));
 
-  for (let index = 0; index < 15; index += 1) {
+  for (let index = 0; index < historyDays; index += 1) {
     const day = dates[index];
     const observedAt = new Date(day.closingAt.valueOf() + 300_000);
     await db.$transaction(
@@ -253,7 +272,7 @@ try {
   const service = new ChartService(createPostgresChartStore(db, "fixture"));
   const hiddenDays = new Set(publicDemo ? [dayText(6), dayText(7)] : []);
   const latestEditions = new Map();
-  for (const day of dates.slice(1, 15)) {
+  for (const day of dates.slice(1, historyDays)) {
     for (const chart of chartKeys) {
       const edition = await service.generate(chart, day.date);
       if (hiddenDays.has(day.date)) {
@@ -271,7 +290,7 @@ try {
   }
 
   if (publicDemo) {
-    const day = dates[14];
+    const day = dates[historyDays - 1];
     const recording = recordings[0];
     const observedAt = new Date(day.closingAt.valueOf() + 300_000);
     await db.$transaction(async (tx) => {
@@ -333,7 +352,7 @@ try {
     }
   }
 
-  const missingDay = dates[15];
+  const missingDay = dates[historyDays];
   const asOf = new Date(missingDay.closingAt.valueOf() + 300_000);
   await appendObservation(db, {
     recordingId: recordings[0].id,
@@ -358,10 +377,13 @@ try {
       songs: albums * tracksPerRelease,
       releases: albums,
       recordings: recordings.length,
-      observationDays: 15,
-      publishedDatesPerChart: 14 - hiddenDays.size,
+      observationDays: historyDays,
+      publishedDatesPerChart: historyDays - 1 - hiddenDays.size,
       ...(publicDemo
-        ? { correctedDate: dayText(14), unpublishedDates: [...hiddenDays] }
+        ? {
+            correctedDate: dayText(historyDays - 1),
+            unpublishedDates: [...hiddenDays],
+          }
         : {}),
       incompleteExample: missingDay.date,
     }),

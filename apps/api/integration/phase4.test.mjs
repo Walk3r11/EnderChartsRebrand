@@ -848,6 +848,12 @@ test(
 
     const authoritative = await send("GET", publicChart(hot, "latest"), 200);
     const sealedId = authoritative.json().editionId;
+    const authoritativeAppearances = await send(
+      "GET",
+      appearances(artist.id, hot),
+      200,
+    );
+    assert.ok(authoritativeAppearances.json().items.length);
     await operatorWrite(
       `/api/v1/admin/collection/authorizations/${firstRecording.authorizationId}/revoke`,
       {
@@ -877,6 +883,13 @@ test(
     const hiddenHistory = await json("GET", combinedTrackPath, 200);
     assert.deepEqual(hiddenHistory.streams.items, []);
     assert.deepEqual(hiddenHistory.ranks.items, []);
+    const hiddenAppearances = await json(
+      "GET",
+      appearances(artist.id, hot),
+      200,
+      { headers: { "if-none-match": authoritativeAppearances.headers.etag } },
+    );
+    assert.deepEqual(hiddenAppearances.items, []);
     const retained = await database.chartPublicationHead.findFirst({
       where: { editionId: sealedId },
       select: { editionId: true },

@@ -1,10 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { isFixturePreview } from "../../lib/public-api";
+import { indexableOrigin } from "../../lib/site-indexing";
 import { PublicationNavigation } from "./_components/navigation";
 import "./publication.css";
 
 export const dynamic = "force-dynamic";
+
+export function generateMetadata() {
+  const index = Boolean(indexableOrigin());
+  return { robots: { index, follow: index } };
+}
 
 export default function PublicationLayout({
   children,

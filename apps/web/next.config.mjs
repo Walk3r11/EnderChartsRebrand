@@ -49,6 +49,8 @@ const config = {
       },
     ];
   },
+  // Limit parallel page workers on constrained Docker builders.
+  experimental: { cpus: 2 },
   turbopack: { root },
 };
 

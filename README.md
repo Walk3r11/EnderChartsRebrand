@@ -137,6 +137,10 @@ The self-hosted Compose configuration keeps PostgreSQL, Redis, BullMQ and artwor
 
 For a dedicated MFA preview, create the small benchmark fixture and use its separate private environment file, loopback origin and ports 3120–3122. Provision a verified fictional operator and seed artwork before enabling the fixture MFA switch. Run the staff-factor CLI with an owner-only output path, enroll the authenticator, then start with `AUTH_STAFF_MFA=1 node --env-file=.endercharts/phase9-small/preview.env scripts/admin-preview.mjs`. Open [the public preview](http://127.0.0.1:3120/) or [operator sign-in](http://127.0.0.1:3120/admin/login). [Staff provisioning](docs/phase9/authentication.md) · [Browser verification](docs/phase9/accessibility.md).
 
+## Phase 10 release candidate
+
+Use the isolated HTTPS staging runbook to rehearse startup, readiness and image rollback. The optional monitoring dashboard stays on a separate loopback port. The pilot evaluator uses authorized local evidence or the built-in fictional rehearsal. Public indexing defaults to disabled and requires an approved production HTTPS origin and an explicit switch. [Implementation and evidence](docs/phase10/implementation.md) · [Staging](docs/phase10/deployment.md) · [Launch decisions](docs/phase10/release-checklist.md).
+
 ## Public publication and native macOS preview
 
 The public site serves both chart editions, an archive, artist and release directories through search, song and release histories, and the approved methodology. The native preview uses a fictional dataset with 12 published dates per chart, a corrected January 15 edition, and gaps on January 7 and 8. A banner identifies fixture pages.

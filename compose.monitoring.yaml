@@ -1,0 +1,63 @@
+services:
+  web:
+    networks: [ingress, application, monitor-web]
+  api:
+    networks: [application, database, monitor-api]
+  worker:
+    networks: [collection-database, queue, monitor-worker]
+  monitor:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: docker/monitoring/Dockerfile
+    environment:
+      MONITOR_CONTAINER: "1"
+      MONITOR_PORT: ${MONITOR_PORT:-3190}
+      MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-30}
+      MONITOR_BACKUP_REQUIRED: ${MONITOR_BACKUP_REQUIRED:-0}
+      MONITOR_BACKUP_MAX_HOURS: ${MONITOR_BACKUP_MAX_HOURS:-26}
+      MONITOR_QUEUE_LIMIT: ${MONITOR_QUEUE_LIMIT:-50}
+      MONITOR_DISK_MIN_BYTES: ${MONITOR_DISK_MIN_BYTES:-1073741824}
+    networks: [monitor-web, monitor-api, monitor-worker, monitor-loopback]
+    ports:
+      - "127.0.0.1:${MONITOR_PORT:-3190}:3100"
+    volumes:
+      - type: bind
+        source: ${MONITOR_EVIDENCE_DIRECTORY:?Create the private monitoring evidence directory}
+        target: /evidence
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    logging:
+      driver: local
+      options:
+        max-size: "2m"
+        max-file: "3"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require('node:http').get('http://127.0.0.1:3100/health/live',
+          {headers:{host:'127.0.0.1:'+process.env.MONITOR_PORT}},
+          r=>{r.resume(); if(r.statusCode!==200)process.exitCode=1})
+          .on('error',()=>{process.exitCode=1})
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+networks:
+  monitor-web:
+    internal: true
+  monitor-api:
+    internal: true
+  monitor-worker:
+    internal: true
+  monitor-loopback: {}

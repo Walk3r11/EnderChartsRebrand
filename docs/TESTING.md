@@ -143,3 +143,7 @@ Provider tests use fixture responses for artist.tools and injected transports fo
 Run the workspace gates using the pinned Node and pnpm versions. Against a disposable Compose database and queue, run `RUN_ADMIN_BROWSER=1 RUN_COLLECTION_ARTWORK=1 pnpm api:check`. This adds restricted-role collection schema tests, the real BullMQ replay and discovery suites, and the artwork lifecycle to the API and authentication checks. It provisions unique databases and removes them after the run. Run the dedicated browser tests with the isolated Phase 9 preview and the accessibility commands in the linked results.
 
 Use the labelled benchmark data and before/after query-plan procedure. Test production Compose separately using the TLS overlay and an isolated project. Keep runtime containers off public networks during failure and restoration drills. Preserve captured evidence and label skipped, blocked and inconclusive checks explicitly. [Benchmarks](phase9/performance.md) · [Accessibility](phase9/accessibility.md) · [Recovery](phase9/recovery.md).
+
+## Phase 10 release verification
+
+Run the existing workspace, browser and database-backed integration gates. Add the monitoring and offline pilot Node tests, the isolated historical workload, and the private TLS staging and candidate rollback checks. Keep measurement fixtures and operational artifacts private. [Reproduction and results](phase10/verification.md) · [Independent assurance](phase10/assurance.md).

@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../../../lib/site-indexing";
 import Link from "next/link";
 import { EditionStatus } from "../../_components/publication";
 import { ReleaseList, SongList } from "../../_history/listings";
@@ -36,6 +37,7 @@ export async function generateMetadata({
   const id = publicId((await params).id);
   const subject = await getPublic<PublicArtist>(`/artists/${id}`);
   return {
+    ...publicationCanonical(`/artists/${id}`),
     title: subject.status === "ok" ? subject.data.displayName : "Artist",
   };
 }

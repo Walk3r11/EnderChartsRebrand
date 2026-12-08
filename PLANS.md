@@ -1,6 +1,6 @@
 # EnderCharts implementation roadmap
 
-The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized the Phase 7.1 legacy collector migration after the Phase 7 implementation and legacy audit. The owner approved Phase 8 after the Phase 7.1 verification gate. The canonical checkout is available at `~/Desktop/EnderCharts`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
+The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was verified and pushed as `da8a9b3`. The owner authorized the Phase 7.1 legacy collector migration after the Phase 7 implementation and legacy audit. The owner approved Phase 8 after the Phase 7.1 verification gate. The owner approved Phase 9 and authorized Phase 10 release preparation. The canonical checkout is available at `~/Desktop/EnderChartsRebrand`. The controller updates this file after each phase with completion evidence, linked decisions, unresolved risks and the next gate.
 
 ## Phase progress and exit gates
 
@@ -14,8 +14,8 @@ The owner approved Phases 1–5 and the Phase 6 editorial direction. Phase 6 was
 | 6. Public website and history | Implemented, verified and pushed. | Build public editorial pages, archive, search, accessible chart rows and historical analytics. Integrate revision cache policies with private staging or fixtures. | Owner accepts visual direction. Browser, keyboard/accessibility, pagination, precision and revision/correction visibility checks pass. |
 | 7. Streaming automation and jobs | Implemented and verified with isolated fixtures. Owner acceptance and real source rights pending. | Run a limited time-series pilot. Build BullMQ schedule, dispatch, collection monitoring, rates, retries and replay. Add external adapters only after each source gate passes. | Bound lag and quota under retries, verify authorization, rights and cadence for every enabled path. A manual-only scope remains eligible under the same rights and coverage requirements. |
 | 8. Artwork and media | Owner approved, pushed and verified | Local filesystem adapter, quarantine, responsive WebP and AVIF, rights review, retirement and restore | Authorization, file limits, variant delivery, cache revocation and Linux restore verified. |
-| 9. Security, load and readiness | Implemented and verified locally | Independent review of authorization, data integrity, provider boundaries and operations. Browser, accessibility, query, representative load and recovery checks are recorded. | Pass hosted CI and confirm the documented production activation decisions before rollout. |
-| 10. Deployment preparation | Pending 9 | Prepare staging/release and migration procedures, dashboards, alerts, operator runbooks, incident/rollback and release checklist | Owner approves infrastructure and commercialization decisions where applicable. Deployment itself requires separate explicit authorization. |
+| 9. Security, load and readiness | Owner approved. Local and hosted verification passed at `6a2e5f5`. | Independent review of authorization, data integrity, provider boundaries and operations. Browser, accessibility, query, representative load and recovery checks are recorded. | Pass hosted CI and confirm the documented production activation decisions before rollout. |
+| 10. Deployment preparation | Release candidate implemented. Rehearsal evidence in the verification record. | Private staging, versioned releases and rollback, monitoring, offline pilot, security and privacy operations, and product verification. | Review technical evidence and residual risks. Real pilot, deployment, live collection and public launch require explicit authorization. |
 
 First real chart publication requires a rights-cleared, representative coverage pilot for every chosen acquisition path, including manual-only, plus the release readiness and deployment approvals. Phase 6 verified the public feature surfaces with isolated fictional data.
 
@@ -263,4 +263,10 @@ The owner approved Phase 8. Commit `66dd3fa` was pushed to `main` as a fast-forw
 
 The owner authorized Phase 9 on 30 November 2026. The verification uses local, isolated fictional data on the existing single-host architecture. [Readiness record and handoff](docs/phase9/readiness.md) · [Independent assurance](docs/phase9/assurance.md) · [Benchmarks and query plans](docs/phase9/performance.md) · [Provider activation gates](docs/phase9/provider-readiness.md).
 
-Phase 10, production deployment and live provider activation require separate authorization. Public registration remains disabled.
+The owner approved Phase 9 and authorized Phase 10 release preparation. Production deployment and live provider activation require separate authorization. Public registration remains disabled.
+
+## Phase 10 deployment preparation and release candidate
+
+The staging workflow rehearses the single-host Compose topology with a private HTTPS entry point and separate data volumes. The candidate uses an optional local monitoring dashboard and architecture-specific versioned image bundles with compatibility and rollback checks. The provider pilot runner works entirely offline on fixture or already-authorized evidence. The existing public presentation, chart methodologies, observation and publication integrity, and invitation-only access remain in force.
+
+[Workstreams and implementation](docs/phase10/implementation.md) · [Verification](docs/phase10/verification.md) · [Independent assurance](docs/phase10/assurance.md) · [Release and launch gates](docs/phase10/release-checklist.md).

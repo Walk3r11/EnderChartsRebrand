@@ -1,12 +1,16 @@
+import { publicationCanonical } from "../../../lib/site-indexing";
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./methodology.css";
 
-export const metadata: Metadata = {
-  title: "Methodology",
-  description:
-    "How EnderCharts verifies streams, ranks music and corrects daily chart editions.",
-};
+export function generateMetadata(): Metadata {
+  return {
+    title: "Methodology",
+    description:
+      "How EnderCharts verifies streams, ranks music and corrects daily chart editions.",
+    ...publicationCanonical("/methodology"),
+  };
+}
 
 const sections = [
   ["chart-day", "Chart day"],

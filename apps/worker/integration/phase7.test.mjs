@@ -539,7 +539,8 @@ test(
         const [poisoned] = await jobs(1, "prepare");
         await owner.collectionOutbox.update({
           where: { eventKey: "job:" + poisoned.id },
-          data: { attemptCount: 9 },
+          // Give this injected retry priority over the other pending fixture events.
+          data: { attemptCount: 9, nextAttemptAt: day(0) },
         });
         await dispatchCollectionOutbox(db, now, (data) =>
           data.jobId === poisoned.id

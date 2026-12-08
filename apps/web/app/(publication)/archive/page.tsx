@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../../lib/site-indexing";
 import Link from "next/link";
 import {
   CHARTS,
@@ -13,7 +14,12 @@ import {
 } from "../_components/chart-page";
 import { EditionStatus, PublicationState } from "../_components/publication";
 
-export const metadata = { title: "Chart archive | EnderCharts" };
+export function generateMetadata() {
+  return {
+    title: "Chart archive | EnderCharts",
+    ...publicationCanonical("/archive"),
+  };
+}
 
 function archiveHref(chart: ChartKey, before?: string) {
   const search = new URLSearchParams({ chart });

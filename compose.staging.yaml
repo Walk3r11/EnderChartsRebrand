@@ -1,0 +1,37 @@
+# Apply after compose.yaml and compose.self-hosted.yaml.
+services:
+  web:
+    ports: !reset []
+    environment:
+      APP_ENV: staging
+      ENDERCHARTS_INDEXABLE: "0"
+  api:
+    environment:
+      APP_ENV: staging
+  worker:
+    environment:
+      APP_ENV: staging
+  migrate:
+    environment:
+      APP_ENV: staging
+  ingress:
+    profiles: [app]
+    image: ${PHASE10_NGINX_IMAGE:?Use the private staging entry point}
+    pull_policy: ${PHASE10_NGINX_PULL_POLICY:-missing}
+    networks: [ingress]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PHASE10_STAGING_PORT:?Set the private HTTPS port}:8443"
+    volumes:
+      - ${PHASE10_RUNTIME_DIR:?Run staging start}/docker/phase10/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${PHASE10_RUNTIME_DIR:?Run staging start}/docker/phase10/location.conf:/etc/nginx/endercharts/location.conf:ro
+      - ${PHASE10_STAGING_DIR:?Run staging init}/edge/ingress-key.conf:/etc/nginx/endercharts/ingress-key.conf:ro
+      - ${PHASE10_STAGING_DIR:?Run staging init}/edge/edge.crt:/run/endercharts-edge/tls.crt:ro
+      - ${PHASE10_STAGING_DIR:?Run staging init}/edge/edge.key:/run/endercharts-edge/tls.key:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+      web:
+        condition: service_healthy

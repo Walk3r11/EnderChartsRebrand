@@ -1,3 +1,4 @@
+import { publicationCanonical } from "../../../../lib/site-indexing";
 import { ReleaseList } from "../../_history/listings";
 import {
   DetailHeader,
@@ -21,6 +22,7 @@ export async function generateMetadata({
   const id = publicId((await params).id);
   const subject = await getPublic<PublicFamily>(`/release-families/${id}`);
   return {
+    ...publicationCanonical(`/release-families/${id}`),
     title: subject.status === "ok" ? subject.data.title : "Release family",
   };
 }

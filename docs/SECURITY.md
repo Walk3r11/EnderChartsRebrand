@@ -121,3 +121,7 @@ The API admits only one authorized upload into its request buffer at once. Byte 
 A source revocation excludes the evidence from candidate generation and blocks published and derived public history from the earliest selected boundary on the same calendar. The public gate consults current rights before emitting a conditional response. This errs toward withholding late editions because historical totals can depend on prior unranked days. The sealed audit and publication records remain available to authorized operators. [Provider readiness and rights disposition](phase9/provider-readiness.md).
 
 The restore gate invalidates credentials that cannot be safely reconciled, including old sessions and factors. It enforces post-snapshot deletions, rights withdrawal and restrictive access intersections before release. Completed privacy decisions preserve minimal tombstones and audit evidence under restricted database grants. Define and approve the legal retention, incident, disclosure and restore policies separately. [Recovery](phase9/recovery.md).
+
+## Phase 10 security operations
+
+Keep preview ingress and operational diagnostics loopback-only. Indexing stays disabled until explicit launch authorization and uses the configured canonical HTTPS origin. Apply the [privacy, retention and incident policy](phase10/policies.md) after the owner reviews it. Provider access, retention, derivation and publication remain separately scoped in the [pilot runbook](phase10/pilot.md).

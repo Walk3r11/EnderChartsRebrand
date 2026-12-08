@@ -1,0 +1,26 @@
+# Apply after compose.yaml and compose.self-hosted.yaml with verified bundle references.
+services:
+  postgres:
+    image: ${ENDERCHARTS_RELEASE_POSTGRES:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
+  redis:
+    image: ${ENDERCHARTS_RELEASE_REDIS:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
+  migrate:
+    image: ${ENDERCHARTS_RELEASE_MIGRATE:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
+  api:
+    image: ${ENDERCHARTS_RELEASE_API:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
+  web:
+    image: ${ENDERCHARTS_RELEASE_WEB:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
+  worker:
+    image: ${ENDERCHARTS_RELEASE_WORKER:?Load the verified release bundle}
+    build: !reset null
+    pull_policy: never
